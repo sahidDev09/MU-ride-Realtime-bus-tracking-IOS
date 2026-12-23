@@ -1,17 +1,11 @@
 import React from 'react';
-import {
-  View,
-  Text,
-  StyleSheet,
-  Modal,
-  Image,
-  TouchableOpacity,
-  ScrollView,
-  Linking,
-  Alert,
-} from 'react-native';
+import { View, Text, StyleSheet, ScrollView, Linking, Alert } from 'react-native';
+import { Image } from 'expo-image';
 import { Ionicons } from '@expo/vector-icons';
 import { BusLiveState, BusRoute } from '@/types/transit';
+import { Sheet } from './ui/Sheet';
+import { Button } from './ui/Tap';
+import { C, R, S, T } from '@/constants/design';
 
 interface DriverDetailsModalProps {
   visible: boolean;
@@ -20,12 +14,7 @@ interface DriverDetailsModalProps {
   liveState?: BusLiveState;
 }
 
-export const DriverDetailsModal: React.FC<DriverDetailsModalProps> = ({
-  visible,
-  onClose,
-  route,
-  liveState,
-}) => {
+export const DriverDetailsModal: React.FC<DriverDetailsModalProps> = ({ visible, onClose, route, liveState }) => {
   const driver = route.driverDetails;
   const bus = route.busDetails;
 
@@ -34,7 +23,7 @@ export const DriverDetailsModal: React.FC<DriverDetailsModalProps> = ({
     Linking.canOpenURL(phoneNumber)
       .then((supported) => {
         if (!supported) {
-          Alert.alert('Call Driver', `Driver Phone: ${driver.phone}`);
+          Alert.alert('Call driver', `Driver phone: ${driver.phone}`);
         } else {
           return Linking.openURL(phoneNumber);
         }
@@ -42,264 +31,82 @@ export const DriverDetailsModal: React.FC<DriverDetailsModalProps> = ({
       .catch((err) => console.error('Call error:', err));
   };
 
+  const facts: [string, string][] = [
+    ['Registration', bus.registrationNumber],
+    ['Seats', String(bus.capacity)],
+    ['Model', bus.model],
+    ['Year', bus.year],
+    ['Licence', driver.licenseId],
+  ];
+
   return (
-    <Modal visible={visible} animationType="slide" transparent={true}>
-      <View style={styles.modalOverlay}>
-        <View style={styles.modalCard}>
-          {/* Close Handle */}
-          <TouchableOpacity style={styles.closeBtn} onPress={onClose} activeOpacity={0.7}>
-            <Ionicons name="close" size={24} color="#64748B" />
-          </TouchableOpacity>
-
-          <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}>
-            {/* Header Title */}
-            <Text style={styles.headerTitle}>Bus & Driver Information</Text>
-            <Text style={styles.headerSubtitle}>{route.busNumber} • {route.routeName}</Text>
-
-            {/* Driver Profile Card */}
-            <View style={styles.sectionContainer}>
-              <Text style={styles.sectionTitle}>Driver Meta</Text>
-              <View style={styles.driverProfileCard}>
-                <Image source={{ uri: driver.photoUrl }} style={styles.driverAvatar} />
-                <View style={styles.driverMeta}>
-                  <Text style={styles.driverName}>{driver.name}</Text>
-                  <Text style={styles.licenseId}>License: {driver.licenseId}</Text>
-                  
-                  <View style={styles.ratingRow}>
-                    <Ionicons name="star" size={16} color="#F59E0B" />
-                    <Text style={styles.ratingText}>{driver.rating} / 5.0 Rating</Text>
-                  </View>
-                </View>
-              </View>
-
-              {/* Direct Tap-to-Call Button */}
-              <TouchableOpacity style={styles.callButton} onPress={handleCallDriver} activeOpacity={0.85}>
-                <Ionicons name="call" size={20} color="#FFFFFF" />
-                <Text style={styles.callButtonText}>Call Driver ({driver.phone})</Text>
-              </TouchableOpacity>
+    <Sheet visible={visible} onClose={onClose} title={route.busNumber} subtitle={route.routeName}>
+      <ScrollView showsVerticalScrollIndicator={false}>
+        <View style={styles.driver}>
+          <Image source={{ uri: driver.photoUrl }} style={styles.avatar} contentFit="cover" transition={200} />
+          <View style={{ flex: 1 }}>
+            <Text style={T.label}>Your driver</Text>
+            <Text style={T.heading}>{driver.name}</Text>
+            <View style={styles.rating} accessible accessibilityLabel={`Rated ${driver.rating} out of 5`}>
+              <Ionicons name="star" size={14} color={C.ink2} />
+              <Text style={styles.ratingText}>{driver.rating}</Text>
             </View>
-
-            {/* Bus Metadata Card */}
-            <View style={styles.sectionContainer}>
-              <Text style={styles.sectionTitle}>Vehicle Specifications</Text>
-              <View style={styles.specGrid}>
-                <View style={styles.specCard}>
-                  <Ionicons name="car-outline" size={20} color="#0D9488" />
-                  <Text style={styles.specLabel}>Registration</Text>
-                  <Text style={styles.specValue}>{bus.registrationNumber}</Text>
-                </View>
-
-                <View style={styles.specCard}>
-                  <Ionicons name="people-outline" size={20} color="#0D9488" />
-                  <Text style={styles.specLabel}>Capacity</Text>
-                  <Text style={styles.specValue}>{bus.capacity} Seats</Text>
-                </View>
-
-                <View style={styles.specCard}>
-                  <Ionicons name="bus-outline" size={20} color="#0D9488" />
-                  <Text style={styles.specLabel}>Vehicle Model</Text>
-                  <Text style={styles.specValue}>{bus.model}</Text>
-                </View>
-
-                <View style={styles.specCard}>
-                  <Ionicons name="calendar-outline" size={20} color="#0D9488" />
-                  <Text style={styles.specLabel}>Year</Text>
-                  <Text style={styles.specValue}>{bus.year}</Text>
-                </View>
-              </View>
-            </View>
-
-            {/* Live Route Metrics Summary */}
-            <View style={styles.sectionContainer}>
-              <Text style={styles.sectionTitle}>Live Telemetry Summary</Text>
-              <View style={styles.telemetryCard}>
-                <View style={styles.telemetryItem}>
-                  <Text style={styles.telemetryValue}>{route.stops.length}</Text>
-                  <Text style={styles.telemetryLabel}>Total Stops</Text>
-                </View>
-
-                <View style={styles.telemetryDivider} />
-
-                <View style={styles.telemetryItem}>
-                  <Text style={styles.telemetryValue}>{liveState?.speedKmh || 34} km/h</Text>
-                  <Text style={styles.telemetryLabel}>Current Speed</Text>
-                </View>
-
-                <View style={styles.telemetryDivider} />
-
-                <View style={styles.telemetryItem}>
-                  <Text style={styles.telemetryValue}>{liveState?.remainingDistanceKm || 4.8} km</Text>
-                  <Text style={styles.telemetryLabel}>Remaining</Text>
-                </View>
-              </View>
-            </View>
-          </ScrollView>
+          </View>
         </View>
-      </View>
-    </Modal>
+
+        <Button label={`Call ${driver.name.split(' ')[0]}`} icon="call" onPress={handleCallDriver} />
+
+        <View style={styles.trip}>
+          <Figure value={String(liveState?.speedKmh ?? 34)} unit="km/h" label="Speed" />
+          <Figure value={String(liveState?.remainingDistanceKm ?? 4.8)} unit="km" label="Left to go" />
+          <Figure value={String(route.stops.length)} unit="" label="Stops" />
+        </View>
+
+        <Text style={[T.heading, { marginBottom: S.sm }]}>The bus</Text>
+        <View style={styles.facts}>
+          {facts.map(([k, v], i) => (
+            <View key={k} style={[styles.fact, i > 0 && styles.factRule]}>
+              <Text style={styles.factKey}>{k}</Text>
+              <Text style={styles.factVal} numberOfLines={1}>
+                {v}
+              </Text>
+            </View>
+          ))}
+        </View>
+      </ScrollView>
+    </Sheet>
   );
 };
 
+function Figure({ value, unit, label }: { value: string; unit: string; label: string }) {
+  return (
+    <View style={{ flex: 1 }} accessible accessibilityLabel={`${label}: ${value} ${unit}`}>
+      <Text style={[T.figure, { fontSize: 26, lineHeight: 30 }]}>
+        {value}
+        {unit ? <Text style={styles.unit}> {unit}</Text> : null}
+      </Text>
+      <Text style={T.label}>{label}</Text>
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
-  modalOverlay: {
-    flex: 1,
-    backgroundColor: 'rgba(15, 23, 42, 0.65)',
-    justifyContent: 'flex-end',
-  },
-  modalCard: {
-    backgroundColor: '#FFFFFF',
-    borderTopLeftRadius: 28,
-    borderTopRightRadius: 28,
-    maxHeight: '85%',
-    padding: 24,
-    position: 'relative',
-  },
-  closeBtn: {
-    position: 'absolute',
-    top: 20,
-    right: 20,
-    zIndex: 10,
-    backgroundColor: '#F1F5F9',
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  scrollContent: {
-    paddingBottom: 20,
-  },
-  headerTitle: {
-    fontSize: 22,
-    fontWeight: '800',
-    color: '#0F172A',
-  },
-  headerSubtitle: {
-    fontSize: 14,
-    color: '#0D9488',
-    fontWeight: '600',
-    marginTop: 2,
-    marginBottom: 20,
-  },
-  sectionContainer: {
-    marginBottom: 22,
-  },
-  sectionTitle: {
-    fontSize: 14,
-    fontWeight: '700',
-    color: '#475569',
-    textTransform: 'uppercase',
-    letterSpacing: 0.5,
-    marginBottom: 10,
-  },
-  driverProfileCard: {
+  driver: { flexDirection: 'row', alignItems: 'center', gap: S.lg, marginBottom: S.lg },
+  avatar: { width: 64, height: 64, borderRadius: 32, backgroundColor: C.sunken },
+  rating: { flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 2 },
+  ratingText: { fontSize: 14, fontWeight: '600', color: C.ink2, fontVariant: ['tabular-nums'] },
+  trip: {
     flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: '#F8FAFC',
-    padding: 16,
-    borderRadius: 16,
-    borderWidth: 1,
-    borderColor: '#E2E8F0',
+    paddingVertical: S.lg,
+    marginVertical: S.lg,
+    borderTopWidth: 1,
+    borderBottomWidth: 1,
+    borderColor: C.rule,
   },
-  driverAvatar: {
-    width: 64,
-    height: 64,
-    borderRadius: 32,
-    backgroundColor: '#CBD5E1',
-  },
-  driverMeta: {
-    flex: 1,
-    marginLeft: 16,
-  },
-  driverName: {
-    fontSize: 18,
-    fontWeight: '700',
-    color: '#0F172A',
-  },
-  licenseId: {
-    fontSize: 13,
-    color: '#64748B',
-    marginTop: 2,
-  },
-  ratingRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginTop: 6,
-  },
-  ratingText: {
-    fontSize: 13,
-    fontWeight: '700',
-    color: '#D97706',
-    marginLeft: 4,
-  },
-  callButton: {
-    backgroundColor: '#059669',
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    height: 50,
-    borderRadius: 14,
-    marginTop: 12,
-    shadowColor: '#059669',
-    shadowOffset: { width: 0, height: 3 },
-    shadowOpacity: 0.3,
-    shadowRadius: 6,
-    elevation: 4,
-  },
-  callButtonText: {
-    color: '#FFFFFF',
-    fontSize: 15,
-    fontWeight: '700',
-    marginLeft: 8,
-  },
-  specGrid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 10,
-  },
-  specCard: {
-    width: '48%',
-    backgroundColor: '#F0FDFA',
-    borderWidth: 1,
-    borderColor: '#CCFBF1',
-    borderRadius: 14,
-    padding: 14,
-  },
-  specLabel: {
-    fontSize: 12,
-    color: '#64748B',
-    marginTop: 6,
-  },
-  specValue: {
-    fontSize: 14,
-    fontWeight: '700',
-    color: '#0F766E',
-    marginTop: 2,
-  },
-  telemetryCard: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: '#0F172A',
-    borderRadius: 16,
-    padding: 18,
-  },
-  telemetryItem: {
-    flex: 1,
-    alignItems: 'center',
-  },
-  telemetryValue: {
-    fontSize: 18,
-    fontWeight: '800',
-    color: '#2DD4BF',
-  },
-  telemetryLabel: {
-    fontSize: 11,
-    color: '#94A3B8',
-    marginTop: 4,
-  },
-  telemetryDivider: {
-    width: 1,
-    height: 32,
-    backgroundColor: '#334155',
-  },
+  unit: { fontFamily: undefined, fontSize: 14, color: C.muted, letterSpacing: 0 },
+  facts: { backgroundColor: C.surface, borderRadius: R.card, borderWidth: 1, borderColor: C.rule, paddingHorizontal: S.lg },
+  fact: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', minHeight: 48, gap: S.lg },
+  factRule: { borderTopWidth: 1, borderTopColor: C.rule },
+  factKey: { fontSize: 15, color: C.muted },
+  factVal: { fontSize: 15, color: C.ink, fontWeight: '500', flexShrink: 1, textAlign: 'right' },
 });

@@ -1,20 +1,18 @@
 import React, { useState } from 'react';
-import {
-  View,
-  Text,
-  StyleSheet,
-  TouchableOpacity,
-  LayoutAnimation,
-  Platform,
-  UIManager,
-} from 'react-native';
+import { View, Text, StyleSheet, Pressable } from 'react-native';
+import Animated, {
+  FadeIn,
+  FadeOut,
+  LinearTransition,
+  useAnimatedStyle,
+  useDerivedValue,
+  withTiming,
+} from 'react-native-reanimated';
 import { Ionicons } from '@expo/vector-icons';
 import { BusRoute } from '@/types/transit';
 import { RouteTimeline } from './RouteTimeline';
-
-if (Platform.OS === 'android' && UIManager.setLayoutAnimationEnabledExperimental) {
-  UIManager.setLayoutAnimationEnabledExperimental(true);
-}
+import { Button, IconButton } from './ui/Tap';
+import { C, M, R, S, STATUS, T, shadow } from '@/constants/design';
 
 interface BusCardProps {
   route: BusRoute;
@@ -34,318 +32,103 @@ export const BusCard: React.FC<BusCardProps> = ({
   isNotificationEnabled = false,
 }) => {
   const [expanded, setExpanded] = useState(false);
-
-  const toggleExpand = () => {
-    LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
-    setExpanded(!expanded);
-  };
-
-  const isGoingToUni = route.direction === 'To University';
+  const rotation = useDerivedValue(() => withTiming(expanded ? 180 : 0, { duration: M.short }));
+  const chevron = useAnimatedStyle(() => ({ transform: [{ rotate: `${rotation.value}deg` }] }));
+  const status = STATUS[route.status];
+  const pickupName = route.timeline.find((t) => t.stopId === selectedPickupId)?.stopName;
 
   return (
-    <View style={styles.cardContainer}>
-      {/* Header Bar */}
-      <View style={styles.cardHeader}>
-        <View style={styles.busHeaderGroup}>
-          <View style={styles.busIconBadge}>
-            <Ionicons name="bus-sharp" size={20} color="#FFFFFF" />
-          </View>
-          <View>
-            <Text style={styles.busNumberText}>{route.busNumber}</Text>
-            <View style={styles.directionTag}>
-              <Ionicons
-                name={isGoingToUni ? 'school-outline' : 'home-outline'}
-                size={12}
-                color={isGoingToUni ? '#0D9488' : '#8B5CF6'}
-              />
-              <Text
-                style={[
-                  styles.directionTagText,
-                  { color: isGoingToUni ? '#0F766E' : '#6D28D9' },
-                ]}
-              >
-                {isGoingToUni ? 'Going to University' : 'Returning Home'}
-              </Text>
+    <Animated.View layout={LinearTransition.duration(M.short)} style={styles.card}>
+      <View style={styles.top}>
+        <View style={{ flex: 1, gap: 6 }}>
+          <View style={styles.tagRow}>
+            <View style={styles.busTag}>
+              <Text style={styles.busTagText}>{route.busNumber.replace('Bus #', 'Bus ')}</Text>
             </View>
+            <Text style={[styles.status, { color: status.color }]}>{status.label}</Text>
           </View>
-        </View>
-
-        <View style={[styles.statusBadge, { backgroundColor: `${route.statusColor}1F` }]}>
-          <View style={[styles.statusDot, { backgroundColor: route.statusColor }]} />
-          <Text style={[styles.statusText, { color: route.statusColor }]}>{route.status}</Text>
-        </View>
-      </View>
-
-      {/* Main Content Info */}
-      <View style={styles.cardBody}>
-        {/* Route Title with Bus Icon */}
-        <View style={styles.routeNameRow}>
-          <View style={styles.bodyBusIconBg}>
-            <Ionicons name="bus" size={20} color="#0D9488" />
-          </View>
-          <Text style={styles.routeName}>{route.routeName}</Text>
-        </View>
-
-        <View style={styles.metaRow}>
-          <View style={styles.metaItem}>
-            <Ionicons name="time-outline" size={16} color="#64748B" />
-            <Text style={styles.metaLabel}>Departs:</Text>
-            <Text style={styles.metaValue}>{route.nextDepartureTime}</Text>
-          </View>
-
-          <View style={styles.metaDivider} />
-
-          <View style={styles.metaItem}>
-            <Ionicons name="navigate-outline" size={16} color="#0D9488" />
-            <Text style={styles.metaLabel}>ETA to stop:</Text>
-            <Text style={styles.etaHighlight}>{etaMinutes} mins</Text>
-          </View>
-        </View>
-
-        {/* Expandable Timeline Toggle */}
-        <TouchableOpacity style={styles.timelineToggleBtn} onPress={toggleExpand} activeOpacity={0.7}>
-          <Text style={styles.timelineToggleText}>
-            {expanded ? 'Hide Route Timeline' : 'Show Route Timeline & Stops'}
+          <Text style={T.heading} numberOfLines={2}>
+            {route.routeName}
           </Text>
-          <Ionicons name={expanded ? 'chevron-up' : 'chevron-down'} size={18} color="#0D9488" />
-        </TouchableOpacity>
+          <Text style={T.small}>Leaves {route.nextDepartureTime}</Text>
+        </View>
 
-        {/* Timeline Component */}
-        {expanded && (
-          <View style={styles.timelineWrapper}>
-            <RouteTimeline timeline={route.timeline} selectedStopId={selectedPickupId} />
-          </View>
-        )}
-      </View>
-
-      {/* Card Actions Footer */}
-      <View style={styles.cardFooter}>
-        <TouchableOpacity
-          style={styles.trackButton}
-          onPress={() => onTrackPress(route)}
-          activeOpacity={0.8}
+        <View
+          style={styles.eta}
+          accessible
+          accessibilityLabel={`Arrives in ${etaMinutes} minutes${pickupName ? ` at ${pickupName}` : ''}`}
         >
-          <Ionicons name="map" size={18} color="#FFFFFF" />
-          <Text style={styles.trackButtonText}>Track Live GPS</Text>
-        </TouchableOpacity>
+          <Text style={[T.figure, styles.etaNum]}>{etaMinutes}</Text>
+          <Text style={styles.etaUnit}>min away</Text>
+        </View>
+      </View>
 
+      <Pressable
+        style={styles.toggle}
+        onPress={() => setExpanded((v) => !v)}
+        accessibilityRole="button"
+        accessibilityState={{ expanded }}
+        accessibilityLabel={expanded ? 'Hide stops and times' : 'Show stops and times'}
+      >
+        <Text style={styles.toggleText}>Stops and times</Text>
+        <Animated.View style={chevron}>
+          <Ionicons name="chevron-down" size={18} color={C.muted} />
+        </Animated.View>
+      </Pressable>
+
+      {expanded && (
+        <Animated.View entering={FadeIn.duration(M.short)} exiting={FadeOut.duration(M.micro)}>
+          <RouteTimeline timeline={route.timeline} selectedStopId={selectedPickupId} />
+        </Animated.View>
+      )}
+
+      <View style={styles.actions}>
+        <Button label="Track live" icon="navigate" onPress={() => onTrackPress(route)} style={{ flex: 1 }} />
         {onNotifyToggle && (
-          <TouchableOpacity
-            style={[styles.notifyButton, isNotificationEnabled && styles.notifyButtonActive]}
+          <IconButton
+            icon={isNotificationEnabled ? 'notifications' : 'notifications-outline'}
+            label={isNotificationEnabled ? 'Turn off arrival alert' : 'Alert me when this bus is near'}
+            active={isNotificationEnabled}
             onPress={() => onNotifyToggle(route)}
-            activeOpacity={0.8}
-          >
-            <Ionicons
-              name={isNotificationEnabled ? 'notifications' : 'notifications-outline'}
-              size={18}
-              color={isNotificationEnabled ? '#FFFFFF' : '#0D9488'}
-            />
-            <Text
-              style={[
-                styles.notifyButtonText,
-                isNotificationEnabled && styles.notifyButtonTextActive,
-              ]}
-            >
-              {isNotificationEnabled ? 'Alert Active' : 'Notify Arrival'}
-            </Text>
-          </TouchableOpacity>
+          />
         )}
       </View>
-    </View>
+    </Animated.View>
   );
 };
 
 const styles = StyleSheet.create({
-  cardContainer: {
-    backgroundColor: '#FFFFFF',
-    borderRadius: 18,
-    marginBottom: 16,
+  card: {
+    backgroundColor: C.surface,
+    borderRadius: R.card,
+    padding: S.lg,
+    marginBottom: S.md,
     borderWidth: 1,
-    borderColor: '#E2E8F0',
-    shadowColor: '#0F172A',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.08,
-    shadowRadius: 10,
-    elevation: 3,
-    overflow: 'hidden',
+    borderColor: C.rule,
+    ...shadow.card,
   },
-  cardHeader: {
+  top: { flexDirection: 'row', gap: S.md },
+  tagRow: { flexDirection: 'row', alignItems: 'center', gap: S.sm },
+  busTag: {
+    backgroundColor: C.ink,
+    borderRadius: 6,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+  },
+  busTagText: { color: C.onInk, fontSize: 13, fontWeight: '600', fontVariant: ['tabular-nums'] },
+  status: { fontSize: 13, fontWeight: '600' },
+  eta: { alignItems: 'flex-end', justifyContent: 'flex-start', minWidth: 64 },
+  etaNum: { fontSize: 44, lineHeight: 46 },
+  etaUnit: { ...T.label, marginTop: -2 },
+  toggle: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingHorizontal: 16,
-    paddingTop: 16,
-    paddingBottom: 8,
-  },
-  busHeaderGroup: {
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
-  busIconBadge: {
-    width: 38,
-    height: 38,
-    borderRadius: 12,
-    backgroundColor: '#0F172A',
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginRight: 10,
-  },
-  busNumberText: {
-    color: '#0F172A',
-    fontWeight: '800',
-    fontSize: 15,
-  },
-  directionTag: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginTop: 2,
-  },
-  directionTagText: {
-    fontSize: 11,
-    fontWeight: '700',
-    marginLeft: 3,
-  },
-  statusBadge: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: 12,
-  },
-  statusDot: {
-    width: 7,
-    height: 7,
-    borderRadius: 4,
-    marginRight: 6,
-  },
-  statusText: {
-    fontSize: 11,
-    fontWeight: '700',
-    textTransform: 'uppercase',
-  },
-  cardBody: {
-    paddingHorizontal: 16,
-    paddingVertical: 8,
-  },
-  routeNameRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginBottom: 10,
-  },
-  bodyBusIconBg: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-    backgroundColor: '#CCFBF1',
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginRight: 8,
-  },
-  routeName: {
-    fontSize: 17,
-    fontWeight: '800',
-    color: '#0F172A',
-    flex: 1,
-  },
-  metaRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: '#F8FAFC',
-    padding: 10,
-    borderRadius: 12,
-  },
-  metaItem: {
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
-  metaLabel: {
-    fontSize: 12,
-    color: '#64748B',
-    marginLeft: 4,
-    marginRight: 4,
-  },
-  metaValue: {
-    fontSize: 12,
-    fontWeight: '700',
-    color: '#1E293B',
-  },
-  metaDivider: {
-    width: 1,
-    height: 16,
-    backgroundColor: '#CBD5E1',
-    marginHorizontal: 10,
-  },
-  etaHighlight: {
-    fontSize: 12,
-    fontWeight: '800',
-    color: '#0D9488',
-  },
-  timelineToggleBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingVertical: 10,
-    marginTop: 8,
+    minHeight: 44,
+    marginTop: S.md,
     borderTopWidth: 1,
-    borderTopColor: '#F1F5F9',
+    borderTopColor: C.rule,
   },
-  timelineToggleText: {
-    fontSize: 13,
-    fontWeight: '600',
-    color: '#0D9488',
-    marginRight: 4,
-  },
-  timelineWrapper: {
-    backgroundColor: '#F8FAFC',
-    borderRadius: 12,
-    padding: 8,
-    marginTop: 6,
-  },
-  cardFooter: {
-    flexDirection: 'row',
-    padding: 12,
-    gap: 10,
-    backgroundColor: '#FAFAFA',
-    borderTopWidth: 1,
-    borderTopColor: '#F1F5F9',
-  },
-  trackButton: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: '#0D9488',
-    paddingVertical: 12,
-    borderRadius: 12,
-  },
-  trackButtonText: {
-    color: '#FFFFFF',
-    fontWeight: '700',
-    fontSize: 13,
-    marginLeft: 6,
-  },
-  notifyButton: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: '#F0FDFA',
-    borderWidth: 1.5,
-    borderColor: '#99F6E4',
-    paddingVertical: 12,
-    borderRadius: 12,
-  },
-  notifyButtonActive: {
-    backgroundColor: '#F59E0B',
-    borderColor: '#F59E0B',
-  },
-  notifyButtonText: {
-    color: '#0F766E',
-    fontWeight: '700',
-    fontSize: 13,
-    marginLeft: 6,
-  },
-  notifyButtonTextActive: {
-    color: '#FFFFFF',
-  },
+  toggleText: { fontSize: 15, fontWeight: '500', color: C.ink2 },
+  actions: { flexDirection: 'row', gap: S.sm, marginTop: S.sm },
 });

@@ -1,16 +1,8 @@
 import React, { useState, useEffect } from 'react';
-import {
-  View,
-  Text,
-  StyleSheet,
-  TouchableOpacity,
-  ScrollView,
-  StatusBar,
-  Alert,
-} from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { View, Text, StyleSheet, ScrollView, Alert } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useCanGoBack, useLocalSearchParams, useRouter } from 'expo-router';
 import { MOCK_BUS_ROUTES, UNIVERSITY_STOPS } from '@/constants/mockData';
 import { BusLiveState, BusRoute, UserProfile } from '@/types/transit';
 import { storageService } from '@/services/storageService';
@@ -18,9 +10,16 @@ import { busSimulationService } from '@/services/busSimulationService';
 import { LiveTrackerMap } from '@/components/LiveTrackerMap';
 import { TrackerBottomSheet } from '@/components/TrackerBottomSheet';
 import { DriverDetailsModal } from '@/components/DriverDetailsModal';
+import { LivePulse } from '@/components/RouteTimeline';
+import { Tap } from '@/components/ui/Tap';
+import { C, R, S, shadow } from '@/constants/design';
+
+const SHEET_SPACE = 300; // room the floating panel covers, so the map fits the route above it
 
 export default function TrackScreen() {
   const router = useRouter();
+  const canGoBack = useCanGoBack();
+  const insets = useSafeAreaInsets();
   const params = useLocalSearchParams<{ routeId?: string }>();
 
   const [selectedRoute, setSelectedRoute] = useState<BusRoute>(
@@ -31,35 +30,26 @@ export default function TrackScreen() {
   const [isNotificationEnabled, setIsNotificationEnabled] = useState<boolean>(false);
   const [showDriverDetails, setShowDriverDetails] = useState<boolean>(false);
 
-  useEffect(() => {
-    if (params.routeId) {
-      const match = MOCK_BUS_ROUTES.find((r) => r.id === params.routeId);
-      if (match) setSelectedRoute(match);
-    }
-  }, [params.routeId]);
+  // Follow a new routeId from the Buses tab (adjusting state during render, not in an effect).
+  const [lastParam, setLastParam] = useState(params.routeId);
+  if (params.routeId !== lastParam) {
+    setLastParam(params.routeId);
+    const match = MOCK_BUS_ROUTES.find((r) => r.id === params.routeId);
+    if (match) setSelectedRoute(match);
+  }
 
   useEffect(() => {
-    loadProfileAndAlerts();
-
-    const unsubscribe = busSimulationService.subscribe((states) => {
-      setLiveStates(states);
+    storageService.getUserProfile().then(async (userProf) => {
+      setProfile(userProf);
+      setIsNotificationEnabled(
+        await storageService.getNotificationAlert(selectedRoute.id, userProf.defaultPickupId)
+      );
     });
-
+    const unsubscribe = busSimulationService.subscribe((states) => setLiveStates(states));
     return () => {
       unsubscribe();
     };
   }, [selectedRoute.id]);
-
-  const loadProfileAndAlerts = async () => {
-    const userProf = await storageService.getUserProfile();
-    setProfile(userProf);
-
-    const alertActive = await storageService.getNotificationAlert(
-      selectedRoute.id,
-      userProf.defaultPickupId
-    );
-    setIsNotificationEnabled(alertActive);
-  };
 
   const handleToggleNotification = async () => {
     const pickupId = profile?.defaultPickupId || 'stop_city_center';
@@ -68,10 +58,10 @@ export default function TrackScreen() {
     await storageService.setNotificationAlert(selectedRoute.id, pickupId, nextState);
 
     Alert.alert(
-      nextState ? '🔔 Arrival Alert Active' : '🔕 Alert Cancelled',
+      nextState ? 'Arrival alert on' : 'Arrival alert off',
       nextState
-        ? `You will receive a notification when ${selectedRoute.busNumber} enters a 500m geofence around your pickup stop.`
-        : `Notifications turned off for ${selectedRoute.busNumber}.`
+        ? `We'll notify you when ${selectedRoute.busNumber} is within 500 m of your stop.`
+        : `You won't be notified about ${selectedRoute.busNumber}.`
     );
   };
 
@@ -89,187 +79,129 @@ export default function TrackScreen() {
     currentStopIndex: 1,
   };
 
+  const headerSpace = insets.top + 120;
+  const eta =
+    currentLiveState.etaMinutesToPickup[currentPickupStop.id] ??
+    currentLiveState.etaMinutesToPickup[selectedRoute.stops[1]?.id || ''] ??
+    7;
+
   return (
-    <SafeAreaView style={styles.safeArea} edges={['top', 'left', 'right']}>
-      <StatusBar barStyle="dark-content" />
+    <View style={styles.screen}>
+      <LiveTrackerMap
+        routes={MOCK_BUS_ROUTES}
+        liveStates={liveStates}
+        selectedRoute={selectedRoute}
+        selectedPickupId={currentPickupStop.id}
+        etaMinutes={eta}
+        onSelectRoute={setSelectedRoute}
+        insetTop={headerSpace}
+        insetBottom={SHEET_SPACE}
+      />
 
-      {/* Top Header Bar */}
-      <View style={styles.header}>
+      {/* Floating header */}
+      <View style={[styles.header, { paddingTop: insets.top + S.sm }]} pointerEvents="box-none">
         <View style={styles.headerRow}>
-          <TouchableOpacity
-            style={styles.backBtn}
-            onPress={() => router.back()}
-            activeOpacity={0.7}
-          >
-            <Ionicons name="arrow-back" size={22} color="#0F172A" />
-          </TouchableOpacity>
-
-          <View style={styles.headerTitleGroup}>
-            <Text style={styles.headerTitle}>Live Bus Tracking</Text>
-            <Text style={styles.headerSubtitle}>Real-time GPS • Uber-like Map</Text>
-          </View>
-
-          <View style={styles.liveIndicator}>
-            <View style={styles.pulseDot} />
-            <Text style={styles.liveText}>LIVE</Text>
+          {canGoBack ? (
+            <Tap style={styles.round} onPress={() => router.back()} accessibilityLabel="Go back">
+              <Ionicons name="chevron-back" size={22} color={C.ink} />
+            </Tap>
+          ) : null}
+          <View style={styles.live} accessible accessibilityLabel="Live location">
+            <LivePulse size={8} />
+            <Text style={styles.liveText}>Live</Text>
           </View>
         </View>
 
-        {/* Route Selector Horizontal Pills */}
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={styles.routeSelectorScroll}
-        >
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips}>
           {MOCK_BUS_ROUTES.map((route) => {
-            const isSelected = route.id === selectedRoute.id;
+            const on = route.id === selectedRoute.id;
             return (
-              <TouchableOpacity
+              <Tap
                 key={route.id}
-                style={[styles.routeSelectorChip, isSelected && styles.routeSelectorChipSelected]}
+                haptic
+                style={[styles.chip, on && styles.chipOn]}
                 onPress={() => setSelectedRoute(route)}
-                activeOpacity={0.8}
+                accessibilityState={{ selected: on }}
+                accessibilityLabel={`${route.busNumber}, ${route.routeName}`}
               >
-                <Ionicons
-                  name="bus"
-                  size={16}
-                  color={isSelected ? '#FFFFFF' : '#0D9488'}
-                  style={{ marginRight: 6 }}
-                />
-                <Text
-                  style={[
-                    styles.routeSelectorText,
-                    isSelected && styles.routeSelectorTextSelected,
-                  ]}
-                >
-                  {route.busNumber} ({route.routeName.split(' ')[0]})
+                <Text style={[styles.chipText, on && styles.chipTextOn]}>
+                  {route.busNumber.replace('Bus #', 'Bus ')}
                 </Text>
-              </TouchableOpacity>
+                <Text style={[styles.chipSub, on && styles.chipSubOn]} numberOfLines={1}>
+                  {route.routeName.split(' ')[0]}
+                </Text>
+              </Tap>
             );
           })}
         </ScrollView>
       </View>
 
-      {/* Interactive Map Canvas Container */}
-      <View style={styles.mapWrapper}>
-        <LiveTrackerMap
+      <View style={[styles.panel, { bottom: S.md }]}>
+        <TrackerBottomSheet
           route={selectedRoute}
           liveState={currentLiveState}
           selectedPickupId={currentPickupStop.id}
+          selectedPickupName={currentPickupStop.shortName}
+          isNotificationEnabled={isNotificationEnabled}
+          onToggleNotification={handleToggleNotification}
+          onOpenDriverDetails={() => setShowDriverDetails(true)}
         />
       </View>
 
-      {/* Bottom Sheet Tracker Overlay */}
-      <TrackerBottomSheet
-        route={selectedRoute}
-        liveState={currentLiveState}
-        selectedPickupName={currentPickupStop.shortName}
-        isNotificationEnabled={isNotificationEnabled}
-        onToggleNotification={handleToggleNotification}
-        onOpenDriverDetails={() => setShowDriverDetails(true)}
-      />
-
-      {/* Driver & Bus Meta Modal */}
       <DriverDetailsModal
         visible={showDriverDetails}
         onClose={() => setShowDriverDetails(false)}
         route={selectedRoute}
         liveState={currentLiveState}
       />
-    </SafeAreaView>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  safeArea: {
-    flex: 1,
-    backgroundColor: '#F8FAFC',
-  },
-  header: {
-    backgroundColor: '#FFFFFF',
-    paddingHorizontal: 20,
-    paddingTop: 12,
-    paddingBottom: 14,
-    borderBottomWidth: 1,
-    borderBottomColor: '#E2E8F0',
-  },
+  screen: { flex: 1, backgroundColor: C.mapGround },
+  header: { position: 'absolute', left: 0, right: 0, top: 0, gap: S.md },
   headerRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    marginBottom: 12,
+    paddingHorizontal: S.gutter,
+    minHeight: 44,
   },
-  backBtn: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    backgroundColor: '#F1F5F9',
+  round: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: C.surface,
     alignItems: 'center',
     justifyContent: 'center',
+    ...shadow.card,
   },
-  headerTitleGroup: {
-    flex: 1,
-    marginLeft: 12,
-  },
-  headerTitle: {
-    fontSize: 18,
-    fontWeight: '800',
-    color: '#0F172A',
-  },
-  headerSubtitle: {
-    fontSize: 12,
-    color: '#64748B',
-  },
-  liveIndicator: {
+  live: {
+    marginLeft: 'auto',
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#DCFCE7',
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: '#86EFAC',
-  },
-  pulseDot: {
-    width: 6,
-    height: 6,
-    borderRadius: 3,
-    backgroundColor: '#16A34A',
-    marginRight: 6,
-  },
-  liveText: {
-    fontSize: 11,
-    fontWeight: '800',
-    color: '#15803D',
-  },
-  routeSelectorScroll: {
     gap: 8,
-    paddingVertical: 2,
+    backgroundColor: C.surface,
+    paddingHorizontal: 12,
+    height: 32,
+    borderRadius: R.pill,
+    ...shadow.card,
   },
-  routeSelectorChip: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: '#F0FDFA',
-    borderWidth: 1.5,
-    borderColor: '#99F6E4',
+  liveText: { fontSize: 14, fontWeight: '600', color: C.ink },
+  chips: { gap: S.sm, paddingHorizontal: S.gutter, paddingBottom: S.sm },
+  chip: {
+    backgroundColor: C.surface,
+    borderRadius: R.control,
     paddingHorizontal: 14,
     paddingVertical: 8,
-    borderRadius: 20,
+    minWidth: 96,
+    ...shadow.card,
   },
-  routeSelectorChipSelected: {
-    backgroundColor: '#0D9488',
-    borderColor: '#0D9488',
-  },
-  routeSelectorText: {
-    fontSize: 13,
-    fontWeight: '700',
-    color: '#0F766E',
-  },
-  routeSelectorTextSelected: {
-    color: '#FFFFFF',
-  },
-  mapWrapper: {
-    flex: 1,
-    padding: 16,
-  },
+  chipOn: { backgroundColor: C.ink },
+  chipText: { fontSize: 15, fontWeight: '600', color: C.ink, fontVariant: ['tabular-nums'] },
+  chipTextOn: { color: C.onInk },
+  chipSub: { fontSize: 13, color: C.muted },
+  chipSubOn: { color: C.inkMuted },
+  panel: { position: 'absolute', left: S.md, right: S.md },
 });

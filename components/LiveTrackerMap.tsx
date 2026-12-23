@@ -1,354 +1,333 @@
-import React, { useState } from 'react';
-import {
-  View,
-  Text,
-  StyleSheet,
-  TouchableOpacity,
-  DimensionValue,
-} from 'react-native';
+import React, { useEffect, useRef, useState } from 'react';
+import { View, Text, StyleSheet } from 'react-native';
+import MapView, { AnimatedRegion, MapMarkerProps, Marker, MarkerAnimated, Polyline } from 'react-native-maps';
+import Animated, { useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated';
 import { Ionicons } from '@expo/vector-icons';
 import { BusLiveState, BusRoute } from '@/types/transit';
 import { UNIVERSITY_STOPS } from '@/constants/mockData';
+import { Tap } from './ui/Tap';
+import { C, F, R, S, shadow } from '@/constants/design';
 
 interface LiveTrackerMapProps {
-  route: BusRoute;
-  liveState: BusLiveState;
+  routes: BusRoute[];
+  liveStates: Record<string, BusLiveState>;
+  selectedRoute: BusRoute;
   selectedPickupId: string;
+  etaMinutes: number;
+  onSelectRoute: (route: BusRoute) => void;
+  /** Space covered by the floating header and panel, so the route is framed between them. */
+  insetTop?: number;
+  insetBottom?: number;
 }
 
+const TICK = 2000; // busSimulationService emits every 2 s
+
+// The library's animated marker type drops `children` and wants a plain LatLng; it accepts an AnimatedRegion.
+const AnimatedMarker = MarkerAnimated as unknown as React.ComponentType<
+  Omit<MapMarkerProps, 'coordinate'> & { coordinate: AnimatedRegion }
+>;
+
 export const LiveTrackerMap: React.FC<LiveTrackerMapProps> = ({
-  route,
-  liveState,
+  routes,
+  liveStates,
+  selectedRoute,
   selectedPickupId,
+  etaMinutes,
+  onSelectRoute,
+  insetTop = 0,
+  insetBottom = 0,
 }) => {
-  const [mapMode, setMapMode] = useState<'fit' | 'bus' | 'stop'>('bus');
+  const map = useRef<MapView>(null);
+  const [ready, setReady] = useState(false);
+  const pickup = UNIVERSITY_STOPS.find((s) => s.id === selectedPickupId) || UNIVERSITY_STOPS[0];
+  const campus = selectedRoute.stops[selectedRoute.stops.length - 1];
+  const bus = liveStates[selectedRoute.id];
 
-  // Calculate user pickup stop coordinate
-  const userStop = UNIVERSITY_STOPS.find((s) => s.id === selectedPickupId) || UNIVERSITY_STOPS[0];
-  const campusStop = UNIVERSITY_STOPS[UNIVERSITY_STOPS.length - 1]; // Metropolitan University
-
-  // Map canvas coordinate bounds covering Sylhet city & Metropolitan University
-  const minLat = 24.8900;
-  const maxLat = 24.9200;
-  const minLng = 91.8550;
-  const maxLng = 91.9150;
-
-  // Convert lat/lng to percentage coordinates on card canvas
-  const getPercentPos = (lat: number, lng: number): { top: DimensionValue; left: DimensionValue } => {
-    const y = ((maxLat - lat) / (maxLat - minLat)) * 80 + 10;
-    const x = ((lng - minLng) / (maxLng - minLng)) * 80 + 10;
-    const topStr: DimensionValue = `${Math.max(5, Math.min(90, y))}%`;
-    const leftStr: DimensionValue = `${Math.max(5, Math.min(90, x))}%`;
-    return {
-      top: topStr,
-      left: leftStr,
-    };
+  const frame = () => {
+    const pts = [...selectedRoute.pathCoordinates, { latitude: pickup.latitude, longitude: pickup.longitude }];
+    if (bus) pts.push({ latitude: bus.latitude, longitude: bus.longitude });
+    map.current?.fitToCoordinates(pts, {
+      edgePadding: { top: insetTop + 24, bottom: insetBottom + 24, left: 48, right: 48 },
+      animated: true,
+    });
   };
 
-  const busPos = getPercentPos(liveState.latitude, liveState.longitude);
-  const userPos = getPercentPos(userStop.latitude, userStop.longitude);
-  const campusPos = getPercentPos(campusStop.latitude, campusStop.longitude);
+  // Reframe when the map is ready and whenever another bus or stop is chosen.
+  useEffect(() => {
+    if (ready) frame();
+  }, [ready, selectedRoute.id, selectedPickupId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
-    <View style={styles.mapContainer}>
-      {/* Visual Map Grid & Stylized Canvas */}
-      <View style={styles.canvasBackground}>
-        {/* Decorative Grid Lines representing Sylhet roads */}
-        <View style={styles.gridHorizontal1} />
-        <View style={styles.gridHorizontal2} />
-        <View style={styles.gridVertical1} />
-        <View style={styles.gridVertical2} />
+    <View style={StyleSheet.absoluteFill}>
+      <MapView
+        ref={map}
+        style={StyleSheet.absoluteFill}
+        mapType="mutedStandard"
+        userInterfaceStyle="light"
+        showsPointsOfInterests={false}
+        showsBuildings={false}
+        showsTraffic={false}
+        showsCompass={false}
+        pitchEnabled={false}
+        rotateEnabled={false}
+        toolbarEnabled={false}
+        onMapReady={() => setReady(true)}
+        initialRegion={{
+          latitude: pickup.latitude,
+          longitude: pickup.longitude,
+          latitudeDelta: 0.05,
+          longitudeDelta: 0.05,
+        }}
+      >
+        {/* Route: a white casing under a black line, like a ride app's trip line */}
+        <Polyline coordinates={selectedRoute.pathCoordinates} strokeColor="#FFFFFF" strokeWidth={9} lineCap="round" lineJoin="round" />
+        <Polyline coordinates={selectedRoute.pathCoordinates} strokeColor={C.ink} strokeWidth={5} lineCap="round" lineJoin="round" />
 
-        {/* Route Path Polyline Visualizer */}
-        {route.pathCoordinates.map((pt, idx) => {
-          if (idx === route.pathCoordinates.length - 1) return null;
-          const p1 = getPercentPos(pt.latitude, pt.longitude);
+        {selectedRoute.stops.slice(0, -1).map((s) =>
+          s.id === pickup.id ? null : (
+            <Marker key={s.id} coordinate={s} anchor={{ x: 0.5, y: 0.5 }} tracksViewChanges={false} title={s.name}>
+              <View style={styles.stopDot} />
+            </Marker>
+          )
+        )}
 
+        {/* Destination: square pin */}
+        <Marker coordinate={campus} anchor={{ x: 0.5, y: 1 }} tracksViewChanges={false}>
+          <View style={styles.pinWrap}>
+            <View style={styles.pill}>
+              <Text style={styles.pillText}>Campus</Text>
+            </View>
+            <View style={styles.square}>
+              <View style={styles.squareInner} />
+            </View>
+          </View>
+        </Marker>
+
+        {/* Pick-up: round pin with the live ETA */}
+        <Marker coordinate={pickup} anchor={{ x: 0.5, y: 1 }} zIndex={5}>
+          <View style={styles.pinWrap}>
+            <View style={[styles.pill, styles.pillEta]}>
+              <Text style={styles.pillEtaNum}>{etaMinutes}</Text>
+              <Text style={styles.pillEtaUnit}>min</Text>
+              <View style={styles.pillRule} />
+              <Text style={styles.pillText}>{pickup.shortName}</Text>
+            </View>
+            <View style={styles.circle}>
+              <View style={styles.circleInner} />
+            </View>
+          </View>
+        </Marker>
+
+        {/* Every live bus, moving in real time; tap one to follow it */}
+        {routes.map((r) => {
+          const st = liveStates[r.id];
+          if (!st) return null;
           return (
-            <View
-              key={`segment_${idx}`}
-              style={[
-                styles.routePathDot,
-                {
-                  top: p1.top,
-                  left: p1.left,
-                },
-              ]}
+            <Vehicle
+              key={r.id}
+              state={st}
+              active={r.id === selectedRoute.id}
+              label={r.busNumber.replace('Bus #', 'Bus ')}
+              onPress={() => onSelectRoute(r)}
             />
           );
         })}
+      </MapView>
 
-        {/* Metropolitan University Campus Marker */}
-        <View style={[styles.markerWrapper, { top: campusPos.top, left: campusPos.left }]}>
-          <View style={styles.campusPin}>
-            <Ionicons name="school" size={18} color="#FFFFFF" />
-          </View>
-          <View style={styles.markerTooltip}>
-            <Text style={styles.markerTooltipText}>{campusStop.shortName}</Text>
-          </View>
-        </View>
-
-        {/* Student Pickup Marker */}
-        <View style={[styles.markerWrapper, { top: userPos.top, left: userPos.left }]}>
-          <View style={styles.userPinPulse} />
-          <View style={styles.userPin}>
-            <Ionicons name="location" size={20} color="#FFFFFF" />
-          </View>
-          <View style={[styles.markerTooltip, styles.userMarkerTooltip]}>
-            <Text style={styles.userMarkerTooltipText}>Your Pickup: {userStop.shortName}</Text>
-          </View>
-        </View>
-
-        {/* Live Animated Bus Marker */}
-        <View style={[styles.markerWrapper, { top: busPos.top, left: busPos.left, zIndex: 10 }]}>
-          <View
-            style={[
-              styles.busPinContainer,
-              { transform: [{ rotate: `${liveState.heading}deg` }] },
-            ]}
-          >
-            <Ionicons name="bus" size={22} color="#FFFFFF" />
-          </View>
-          <View style={styles.busMarkerTooltip}>
-            <View style={styles.livePulseDot} />
-            <Text style={styles.busMarkerTooltipText}>
-              {route.busNumber} • {liveState.speedKmh} km/h
-            </Text>
-          </View>
-        </View>
-      </View>
-
-      {/* Map Control Buttons Overlay */}
-      <View style={styles.mapControlsOverlay}>
-        <TouchableOpacity
-          style={[styles.controlBtn, mapMode === 'bus' && styles.controlBtnActive]}
-          onPress={() => setMapMode('bus')}
-          activeOpacity={0.8}
-        >
-          <Ionicons name="bus-outline" size={18} color={mapMode === 'bus' ? '#FFFFFF' : '#0D9488'} />
-          <Text style={[styles.controlBtnText, mapMode === 'bus' && styles.controlBtnTextActive]}>
-            Recenter Bus
-          </Text>
-        </TouchableOpacity>
-
-        <TouchableOpacity
-          style={[styles.controlBtn, mapMode === 'stop' && styles.controlBtnActive]}
-          onPress={() => setMapMode('stop')}
-          activeOpacity={0.8}
-        >
-          <Ionicons name="location-outline" size={18} color={mapMode === 'stop' ? '#FFFFFF' : '#0D9488'} />
-          <Text style={[styles.controlBtnText, mapMode === 'stop' && styles.controlBtnTextActive]}>
-            My Stop
-          </Text>
-        </TouchableOpacity>
-      </View>
-
-      {/* Map Watermark & Info Header */}
-      <View style={styles.mapWatermark}>
-        <Ionicons name="map" size={14} color="#64748B" />
-        <Text style={styles.watermarkText}>Metropolitan University Transit Map</Text>
-      </View>
+      <Tap
+        style={[styles.recenter, { bottom: insetBottom + S.md }]}
+        onPress={frame}
+        accessibilityLabel="Show the whole route"
+      >
+        <Ionicons name="locate" size={22} color={C.ink} />
+      </Tap>
     </View>
   );
 };
 
+/** Top-down bus that glides between GPS fixes and turns the short way round. */
+function Vehicle({
+  state,
+  active,
+  label,
+  onPress,
+}: {
+  state: BusLiveState;
+  active: boolean;
+  label: string;
+  onPress: () => void;
+}) {
+  const reduce = useReducedMotion();
+  const [coord] = useState(
+    () => new AnimatedRegion({ latitude: state.latitude, longitude: state.longitude, latitudeDelta: 0, longitudeDelta: 0 })
+  );
+  const last = useRef({ lat: state.latitude, lng: state.longitude });
+  const heading = useSharedValue(state.heading);
+
+  useEffect(() => {
+    // A loop restart jumps back to the first stop: place it there instead of sliding across town.
+    const jump = Math.hypot(state.latitude - last.current.lat, state.longitude - last.current.lng) > 0.01;
+    if (jump || reduce) {
+      coord.setValue({ latitude: state.latitude, longitude: state.longitude, latitudeDelta: 0, longitudeDelta: 0 });
+    } else {
+      coord
+        .timing({ latitude: state.latitude, longitude: state.longitude, duration: TICK - 50, useNativeDriver: false } as never)
+        .start();
+    }
+    last.current = { lat: state.latitude, lng: state.longitude };
+
+    const prev = heading.get();
+    const delta = ((((state.heading - prev) % 360) + 540) % 360) - 180;
+    heading.set(withTiming(prev + delta, { duration: reduce ? 0 : 500 }));
+  }, [state.latitude, state.longitude, state.heading]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const spin = useAnimatedStyle(() => ({ transform: [{ rotate: `${heading.value}deg` }] }));
+
+  return (
+    <AnimatedMarker
+      coordinate={coord}
+      anchor={{ x: 0.5, y: 0.5 }}
+      zIndex={active ? 10 : 4}
+      onPress={onPress}
+      accessibilityLabel={`${label}, ${state.speedKmh} km/h${active ? ', selected' : ''}`}
+    >
+      <View style={styles.vehicleBox}>
+        <Animated.View style={spin}>
+          <BusTop active={active} />
+        </Animated.View>
+        {active && (
+          <View style={styles.vehicleTag}>
+            <Text style={styles.vehicleTagText}>{label}</Text>
+          </View>
+        )}
+      </View>
+    </AnimatedMarker>
+  );
+}
+
+/** A bus seen from above; the front points up (north) before rotation. */
+function BusTop({ active }: { active: boolean }) {
+  const scale = active ? 1 : 0.82;
+  return (
+    <View style={[styles.bus, active ? styles.busActive : styles.busIdle, { transform: [{ scale }] }]}>
+      <View style={styles.windshield} />
+      <View style={styles.roofHatch} />
+      <View style={[styles.roofHatch, { top: 25 }]} />
+      <View style={styles.rearGlass} />
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
-  mapContainer: {
-    height: 320,
-    width: '100%',
-    backgroundColor: '#0F172A',
-    borderRadius: 20,
-    overflow: 'hidden',
-    position: 'relative',
-    borderWidth: 1,
-    borderColor: '#334155',
-  },
-  canvasBackground: {
-    ...StyleSheet.absoluteFill,
-    backgroundColor: '#0F172A',
-  },
-  gridHorizontal1: {
-    position: 'absolute',
-    top: '30%',
-    left: 0,
-    right: 0,
+  stopDot: {
+    width: 12,
     height: 12,
-    backgroundColor: '#1E293B',
-    opacity: 0.6,
-  },
-  gridHorizontal2: {
-    position: 'absolute',
-    top: '70%',
-    left: 0,
-    right: 0,
-    height: 16,
-    backgroundColor: '#1E293B',
-    opacity: 0.6,
-  },
-  gridVertical1: {
-    position: 'absolute',
-    left: '35%',
-    top: 0,
-    bottom: 0,
-    width: 14,
-    backgroundColor: '#1E293B',
-    opacity: 0.6,
-  },
-  gridVertical2: {
-    position: 'absolute',
-    left: '75%',
-    top: 0,
-    bottom: 0,
-    width: 14,
-    backgroundColor: '#1E293B',
-    opacity: 0.6,
-  },
-  routePathDot: {
-    position: 'absolute',
-    width: 8,
-    height: 8,
-    borderRadius: 4,
-    backgroundColor: '#0D9488',
-    opacity: 0.7,
-  },
-  markerWrapper: {
-    position: 'absolute',
-    alignItems: 'center',
-    justifyContent: 'center',
-    transform: [{ translateX: -18 }, { translateY: -18 }],
-  },
-  busPinContainer: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    backgroundColor: '#0D9488',
-    alignItems: 'center',
-    justifyContent: 'center',
+    borderRadius: 6,
+    backgroundColor: C.surface,
     borderWidth: 3,
-    borderColor: '#FFFFFF',
-    shadowColor: '#0D9488',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.5,
-    shadowRadius: 8,
-    elevation: 8,
+    borderColor: C.ink,
   },
-  busMarkerTooltip: {
+  pinWrap: { alignItems: 'center' },
+  pill: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: 'rgba(15, 23, 42, 0.9)',
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: 12,
-    marginTop: 6,
-    borderWidth: 1,
-    borderColor: '#0D9488',
-  },
-  livePulseDot: {
-    width: 6,
-    height: 6,
-    borderRadius: 3,
-    backgroundColor: '#10B981',
-    marginRight: 6,
-  },
-  busMarkerTooltipText: {
-    color: '#FFFFFF',
-    fontSize: 11,
-    fontWeight: '700',
-  },
-  userPin: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    backgroundColor: '#F59E0B',
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: 2,
-    borderColor: '#FFFFFF',
-  },
-  userPinPulse: {
-    position: 'absolute',
-    width: 52,
-    height: 52,
-    borderRadius: 26,
-    backgroundColor: 'rgba(245, 158, 11, 0.25)',
-  },
-  markerTooltip: {
-    backgroundColor: 'rgba(15, 23, 42, 0.85)',
-    paddingHorizontal: 8,
-    paddingVertical: 3,
+    gap: 6,
+    backgroundColor: C.ink,
     borderRadius: 8,
-    marginTop: 4,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    marginBottom: 6,
+    ...shadow.card,
   },
-  markerTooltipText: {
-    color: '#E2E8F0',
-    fontSize: 10,
-    fontWeight: '600',
-  },
-  userMarkerTooltip: {
-    backgroundColor: '#F59E0B',
-  },
-  userMarkerTooltipText: {
-    color: '#FFFFFF',
-    fontSize: 10,
-    fontWeight: '700',
-  },
-  campusPin: {
-    width: 34,
-    height: 34,
-    borderRadius: 17,
-    backgroundColor: '#0D9488',
+  pillEta: { paddingLeft: 8 },
+  pillEtaNum: { fontFamily: F.display, fontSize: 17, color: C.onInk, fontVariant: ['tabular-nums'] },
+  pillEtaUnit: { fontSize: 12, color: C.onInk, marginLeft: -3, marginTop: 3 },
+  pillRule: { width: 1, height: 16, backgroundColor: 'rgba(250,247,239,0.3)' },
+  pillText: { fontSize: 13, fontWeight: '600', color: C.onInk },
+  circle: {
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+    backgroundColor: C.ink,
     alignItems: 'center',
     justifyContent: 'center',
     borderWidth: 2,
-    borderColor: '#FFFFFF',
+    borderColor: C.surface,
   },
-  mapControlsOverlay: {
-    position: 'absolute',
-    top: 12,
-    right: 12,
-    flexDirection: 'row',
-    gap: 8,
-  },
-  controlBtn: {
-    flexDirection: 'row',
+  circleInner: { width: 8, height: 8, borderRadius: 4, backgroundColor: C.surface },
+  square: {
+    width: 22,
+    height: 22,
+    backgroundColor: C.ink,
     alignItems: 'center',
-    backgroundColor: '#FFFFFF',
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderRadius: 20,
+    justifyContent: 'center',
+    borderWidth: 2,
+    borderColor: C.surface,
+  },
+  squareInner: { width: 8, height: 8, backgroundColor: C.surface },
+  vehicleBox: { width: 64, height: 64, alignItems: 'center', justifyContent: 'center' },
+  bus: {
+    width: 20,
+    height: 46,
+    borderRadius: 6,
+    borderWidth: 1.5,
+    borderColor: C.surface,
     shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.2,
+    shadowOpacity: 0.3,
     shadowRadius: 4,
-    elevation: 3,
+    shadowOffset: { width: 0, height: 2 },
   },
-  controlBtnActive: {
-    backgroundColor: '#0D9488',
-  },
-  controlBtnText: {
-    fontSize: 12,
-    fontWeight: '700',
-    color: '#0D9488',
-    marginLeft: 4,
-  },
-  controlBtnTextActive: {
-    color: '#FFFFFF',
-  },
-  mapWatermark: {
+  busActive: { backgroundColor: C.accent },
+  busIdle: { backgroundColor: C.ink2 },
+  windshield: {
     position: 'absolute',
-    bottom: 10,
-    left: 12,
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: 'rgba(15, 23, 42, 0.75)',
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: 10,
+    top: 3,
+    left: 2,
+    right: 2,
+    height: 8,
+    borderTopLeftRadius: 4,
+    borderTopRightRadius: 4,
+    borderBottomLeftRadius: 1,
+    borderBottomRightRadius: 1,
+    backgroundColor: 'rgba(255,255,255,0.82)',
   },
-  watermarkText: {
-    color: '#94A3B8',
-    fontSize: 11,
-    fontWeight: '600',
-    marginLeft: 6,
+  roofHatch: {
+    position: 'absolute',
+    top: 15,
+    left: 5,
+    right: 5,
+    height: 7,
+    borderRadius: 2,
+    backgroundColor: 'rgba(255,255,255,0.22)',
+  },
+  rearGlass: {
+    position: 'absolute',
+    bottom: 3,
+    left: 3,
+    right: 3,
+    height: 3,
+    borderRadius: 1,
+    backgroundColor: 'rgba(255,255,255,0.5)',
+  },
+  vehicleTag: {
+    position: 'absolute',
+    bottom: -4,
+    backgroundColor: C.surface,
+    borderRadius: 6,
+    paddingHorizontal: 6,
+    paddingVertical: 1,
+    ...shadow.card,
+  },
+  vehicleTagText: { fontSize: 11, fontWeight: '700', color: C.ink, fontVariant: ['tabular-nums'] },
+  recenter: {
+    position: 'absolute',
+    right: S.md,
+    width: 48,
+    height: 48,
+    borderRadius: R.pill,
+    backgroundColor: C.surface,
+    alignItems: 'center',
+    justifyContent: 'center',
+    ...shadow.lift,
   },
 });

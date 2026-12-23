@@ -1,24 +1,35 @@
 import React, { useState, useEffect } from 'react';
-import {
-  View,
-  Text,
-  StyleSheet,
-  FlatList,
-  TouchableOpacity,
-  TextInput,
-  StatusBar,
-  Platform,
-  Alert,
-} from 'react-native';
+import { View, Text, StyleSheet, TextInput, Alert, Pressable, LayoutChangeEvent } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import Animated, {
+  FadeInDown,
+  LinearTransition,
+  useAnimatedStyle,
+  useSharedValue,
+  withSpring,
+} from 'react-native-reanimated';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { MOCK_BUS_ROUTES, UNIVERSITY_STOPS } from '@/constants/mockData';
-import { BusRoute, UserProfile, TransitDirection } from '@/types/transit';
+import { BusRoute, UserProfile, TransitDirection, BusLiveState } from '@/types/transit';
 import { storageService } from '@/services/storageService';
 import { busSimulationService } from '@/services/busSimulationService';
 import { BusCard } from '@/components/BusCard';
 import { PickupLocationModal } from '@/components/PickupLocationModal';
+import { Tap } from '@/components/ui/Tap';
+import { C, M, R, S, T } from '@/constants/design';
+
+const FILTERS = ['All', 'In Transit', 'On Time'] as const;
+const FILTER_LABEL: Record<(typeof FILTERS)[number], string> = {
+  All: 'All buses',
+  'In Transit': 'In transit',
+  'On Time': 'On time',
+};
+
+function greeting() {
+  const h = new Date().getHours();
+  return h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening';
+}
 
 export default function ScheduleScreen() {
   const router = useRouter();
@@ -27,32 +38,22 @@ export default function ScheduleScreen() {
   const [showPickupModal, setShowPickupModal] = useState<boolean>(false);
   const [directionMode, setDirectionMode] = useState<TransitDirection>('To University');
   const [searchQuery, setSearchQuery] = useState<string>('');
-  const [selectedFilter, setSelectedFilter] = useState<'All' | 'In Transit' | 'On Time'>('All');
+  const [selectedFilter, setSelectedFilter] = useState<(typeof FILTERS)[number]>('All');
   const [notifications, setNotifications] = useState<Record<string, boolean>>({});
-  const [liveStates, setLiveStates] = useState<Record<string, any>>({});
+  const [liveStates, setLiveStates] = useState<Record<string, BusLiveState>>({});
 
   useEffect(() => {
-    loadProfile();
-
-    const unsubscribe = busSimulationService.subscribe((states) => {
-      setLiveStates(states);
+    storageService.getUserProfile().then((userProf) => {
+      setProfile(userProf);
+      if (!userProf.onboardingCompleted) router.replace('/onboarding' as any);
     });
-
+    const unsubscribe = busSimulationService.subscribe((states) => setLiveStates(states));
     return () => {
       unsubscribe();
     };
-  }, []);
+  }, [router]);
 
-  const loadProfile = async () => {
-    const userProf = await storageService.getUserProfile();
-    setProfile(userProf);
-
-    if (!userProf.onboardingCompleted) {
-      router.replace('/onboarding' as any);
-    }
-  };
-
-  const handleSelectPickupStop = async (stop: any) => {
+  const handleSelectPickupStop = async (stop: { id: string }) => {
     if (profile) {
       const updated = await storageService.updatePickupLocation(stop.id);
       setProfile(updated);
@@ -68,206 +69,156 @@ export default function ScheduleScreen() {
     await storageService.setNotificationAlert(route.id, currentPickup, nextState);
 
     Alert.alert(
-      nextState ? '🔔 Arrival Alert Active' : '🔕 Alert Cancelled',
+      nextState ? 'Arrival alert on' : 'Arrival alert off',
       nextState
-        ? `You will receive a notification when ${route.busNumber} reaches within 500m of your stop.`
-        : `Notifications turned off for ${route.busNumber}.`
+        ? `We'll notify you when ${route.busNumber} is within 500 m of your stop.`
+        : `You won't be notified about ${route.busNumber}.`
     );
   };
 
   const handleTrackPress = (route: BusRoute) => {
-    router.push({
-      pathname: '/track',
-      params: { routeId: route.id },
-    });
+    router.push({ pathname: '/track', params: { routeId: route.id } });
   };
 
   const activePickupStop =
     UNIVERSITY_STOPS.find((s) => s.id === profile?.defaultPickupId) || UNIVERSITY_STOPS[0];
 
+  const q = searchQuery.toLowerCase();
   const filteredRoutes = MOCK_BUS_ROUTES.filter((route) => {
-    const matchesDirection = route.direction === directionMode;
-
     const matchesSearch =
-      route.busNumber.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      route.routeName.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      route.stops.some((s) => s.name.toLowerCase().includes(searchQuery.toLowerCase()));
-
-    const matchesFilter = selectedFilter === 'All' || route.status === selectedFilter;
-
-    return matchesDirection && matchesSearch && matchesFilter;
+      route.busNumber.toLowerCase().includes(q) ||
+      route.routeName.toLowerCase().includes(q) ||
+      route.stops.some((s) => s.name.toLowerCase().includes(q));
+    return (
+      route.direction === directionMode &&
+      matchesSearch &&
+      (selectedFilter === 'All' || route.status === selectedFilter)
+    );
   });
+
+  const firstName = profile?.fullName?.split(' ')[0];
+
+  const header = (
+    <View style={styles.header}>
+      <View style={styles.headerTop}>
+        <View style={{ flex: 1 }}>
+          <Text style={T.label}>Metropolitan University buses</Text>
+          <Text style={[T.hero, styles.greeting]} accessibilityRole="header">
+            {greeting()}
+            {firstName ? `, ${firstName}` : ''}
+          </Text>
+        </View>
+        <Tap
+          style={styles.avatar}
+          onPress={() => router.push('/profile')}
+          accessibilityLabel="Open your transit pass"
+        >
+          <Text style={styles.avatarText}>{(firstName ?? 'M').charAt(0)}</Text>
+        </Tap>
+      </View>
+
+      <Tap
+        style={styles.stopRow}
+        onPress={() => setShowPickupModal(true)}
+        accessibilityLabel={`Pick-up stop: ${activePickupStop.name}. Change stop`}
+        depth={0.985}
+      >
+        <Ionicons name="location" size={20} color={C.accent} />
+        <View style={{ flex: 1 }}>
+          <Text style={T.label}>Your pick-up stop</Text>
+          <Text style={T.heading} numberOfLines={1}>
+            {activePickupStop.name}
+          </Text>
+        </View>
+        <Text style={styles.change}>Change</Text>
+      </Tap>
+
+      <Segmented
+        value={directionMode}
+        onChange={setDirectionMode}
+        options={[
+          { value: 'To University', label: 'To campus', icon: 'school-outline' },
+          { value: 'Returning Home', label: 'Going home', icon: 'home-outline' },
+        ]}
+      />
+
+      <View style={styles.search}>
+        <Ionicons name="search" size={18} color={C.muted} />
+        <TextInput
+          style={styles.searchInput}
+          placeholder="Search bus, route or stop"
+          placeholderTextColor={C.faint}
+          value={searchQuery}
+          onChangeText={setSearchQuery}
+          returnKeyType="search"
+          clearButtonMode="while-editing"
+          accessibilityLabel="Search buses"
+        />
+      </View>
+
+      <View style={styles.filterRow}>
+        {FILTERS.map((filter) => {
+          const on = selectedFilter === filter;
+          return (
+            <Tap
+              key={filter}
+              style={[styles.chip, on && styles.chipOn]}
+              onPress={() => setSelectedFilter(filter)}
+              accessibilityState={{ selected: on }}
+            >
+              <Text style={[styles.chipText, on && styles.chipTextOn]}>{FILTER_LABEL[filter]}</Text>
+            </Tap>
+          );
+        })}
+      </View>
+    </View>
+  );
 
   return (
     <SafeAreaView style={styles.safeArea} edges={['top', 'left', 'right']}>
-      <StatusBar barStyle="dark-content" />
-
-      {/* App Header Bar */}
-      <View style={styles.header}>
-        <View style={styles.headerTop}>
-          <View style={styles.brandingGroup}>
-            <View style={styles.logoBadge}>
-              <Ionicons name="bus" size={22} color="#FFFFFF" />
-            </View>
-            <View>
-              <Text style={styles.brandTitle}>Metropolitan University</Text>
-              <Text style={styles.brandSubtitle}>Bus Transit & Tracking System</Text>
-            </View>
-          </View>
-
-          {/* User Profile Quick Badge */}
-          <TouchableOpacity
-            style={styles.profileBadgeBtn}
-            onPress={() => router.push('/profile')}
-            activeOpacity={0.8}
-          >
-            <Ionicons name="person-circle-outline" size={28} color="#0D9488" />
-          </TouchableOpacity>
-        </View>
-
-        {/* Direction Mode Toggle Tabs (Going to University vs Returning Home) */}
-        <View style={styles.directionTabsContainer}>
-          <TouchableOpacity
-            style={[
-              styles.directionTab,
-              directionMode === 'To University' && styles.directionTabActive,
-            ]}
-            onPress={() => setDirectionMode('To University')}
-            activeOpacity={0.85}
-          >
-            <Ionicons
-              name="school"
-              size={18}
-              color={directionMode === 'To University' ? '#FFFFFF' : '#0F766E'}
-            />
-            <Text
-              style={[
-                styles.directionTabText,
-                directionMode === 'To University' && styles.directionTabTextActive,
-              ]}
-            >
-              Going to University
-            </Text>
-          </TouchableOpacity>
-
-          <TouchableOpacity
-            style={[
-              styles.directionTab,
-              directionMode === 'Returning Home' && styles.directionTabActiveReturn,
-            ]}
-            onPress={() => setDirectionMode('Returning Home')}
-            activeOpacity={0.85}
-          >
-            <Ionicons
-              name="home"
-              size={18}
-              color={directionMode === 'Returning Home' ? '#FFFFFF' : '#6D28D9'}
-            />
-            <Text
-              style={[
-                styles.directionTabText,
-                directionMode === 'Returning Home' && styles.directionTabTextActive,
-              ]}
-            >
-              Returning Home
-            </Text>
-          </TouchableOpacity>
-        </View>
-
-        {/* Pickup Location Selector Switcher Bar */}
-        <TouchableOpacity
-          style={styles.pickupSwitcherCard}
-          onPress={() => setShowPickupModal(true)}
-          activeOpacity={0.85}
-        >
-          <View style={styles.pickupSwitcherLeft}>
-            <View style={styles.pickupIconBg}>
-              <Ionicons name="location" size={18} color="#0D9488" />
-            </View>
-            <View>
-              <Text style={styles.pickupLabel}>Your Saved Pick-up Stop</Text>
-              <Text style={styles.pickupValue}>{activePickupStop.name}</Text>
-            </View>
-          </View>
-          <View style={styles.switchChip}>
-            <Text style={styles.switchChipText}>Switch Stop</Text>
-            <Ionicons name="swap-vertical" size={14} color="#0F766E" />
-          </View>
-        </TouchableOpacity>
-      </View>
-
-      {/* Search and Quick Filters */}
-      <View style={styles.searchSection}>
-        <View style={styles.searchBar}>
-          <Ionicons name="search-outline" size={20} color="#64748B" style={styles.searchIcon} />
-          <TextInput
-            style={styles.searchInput}
-            placeholder="Search by bus name (e.g. Rikabibazar), number or stop..."
-            placeholderTextColor="#94A3B8"
-            value={searchQuery}
-            onChangeText={setSearchQuery}
-          />
-          {searchQuery !== '' && (
-            <TouchableOpacity onPress={() => setSearchQuery('')}>
-              <Ionicons name="close-circle" size={18} color="#94A3B8" />
-            </TouchableOpacity>
-          )}
-        </View>
-
-        {/* Status Filter Chips */}
-        <View style={styles.filterRow}>
-          {(['All', 'In Transit', 'On Time'] as const).map((filter) => {
-            const isSelected = selectedFilter === filter;
-            return (
-              <TouchableOpacity
-                key={filter}
-                style={[styles.filterChip, isSelected && styles.filterChipSelected]}
-                onPress={() => setSelectedFilter(filter)}
-                activeOpacity={0.7}
-              >
-                <Text style={[styles.filterChipText, isSelected && styles.filterChipTextSelected]}>
-                  {filter}
-                </Text>
-              </TouchableOpacity>
-            );
-          })}
-        </View>
-      </View>
-
-      {/* Bus List */}
-      <FlatList
+      <Animated.FlatList
         data={filteredRoutes}
         keyExtractor={(item) => item.id}
-        renderItem={({ item }) => {
-          const state = liveStates[item.id];
-          const eta = state?.etaMinutesToPickup[activePickupStop.id] || 7;
-          const notifyKey = `${item.id}_${activePickupStop.id}`;
-
+        ListHeaderComponent={header}
+        keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="on-drag"
+        itemLayoutAnimation={LinearTransition.springify().damping(20)}
+        renderItem={({ item, index }) => {
+          const eta = liveStates[item.id]?.etaMinutesToPickup[activePickupStop.id] || 7;
           return (
-            <BusCard
-              route={item}
-              selectedPickupId={activePickupStop.id}
-              etaMinutes={eta}
-              onTrackPress={handleTrackPress}
-              onNotifyToggle={handleToggleNotification}
-              isNotificationEnabled={!!notifications[notifyKey]}
-            />
+            <Animated.View entering={FadeInDown.duration(M.short).delay(index * 50)}>
+              <BusCard
+                route={item}
+                selectedPickupId={activePickupStop.id}
+                etaMinutes={eta}
+                onTrackPress={handleTrackPress}
+                onNotifyToggle={handleToggleNotification}
+                isNotificationEnabled={!!notifications[`${item.id}_${activePickupStop.id}`]}
+              />
+            </Animated.View>
           );
         }}
-        contentContainerStyle={styles.listContainer}
+        contentContainerStyle={styles.list}
         showsVerticalScrollIndicator={false}
         ListEmptyComponent={
-          <View style={styles.emptyContainer}>
-            <Ionicons name="bus-outline" size={48} color="#CBD5E1" />
-            <Text style={styles.emptyTitle}>No Buses Active</Text>
-            <Text style={styles.emptySubtitle}>
-              No buses matching "{directionMode}" with your current search query.
+          <View style={styles.empty}>
+            <Text style={T.heading}>No buses match</Text>
+            <Text style={[T.small, { textAlign: 'center' }]}>
+              Try another search or show all buses.
             </Text>
+            <Tap
+              style={[styles.chip, styles.chipOn, { marginTop: S.md }]}
+              onPress={() => {
+                setSearchQuery('');
+                setSelectedFilter('All');
+              }}
+            >
+              <Text style={[styles.chipText, styles.chipTextOn]}>Clear filters</Text>
+            </Tap>
           </View>
         }
       />
 
-      {/* Pickup Location Picker Modal */}
       <PickupLocationModal
         visible={showPickupModal}
         onClose={() => setShowPickupModal(false)}
@@ -278,198 +229,130 @@ export default function ScheduleScreen() {
   );
 }
 
+type SegOption<V> = { value: V; label: string; icon: keyof typeof Ionicons.glyphMap };
+
+/** Two-way switch whose thumb slides to the chosen side. */
+function Segmented<V extends string>({
+  value,
+  onChange,
+  options,
+}: {
+  value: V;
+  onChange: (v: V) => void;
+  options: [SegOption<V>, SegOption<V>];
+}) {
+  const [half, setHalf] = useState(0);
+  const x = useSharedValue(0);
+  const idx = options.findIndex((o) => o.value === value);
+
+  useEffect(() => {
+    x.set(withSpring(idx * half, M.spring));
+  }, [idx, half, x]);
+
+  const thumb = useAnimatedStyle(() => ({ transform: [{ translateX: x.value }] }));
+
+  return (
+    <View
+      style={styles.seg}
+      accessibilityRole="tablist"
+      onLayout={(e: LayoutChangeEvent) => setHalf((e.nativeEvent.layout.width - 8) / 2)}
+    >
+      {half > 0 && <Animated.View style={[styles.segThumb, { width: half }, thumb]} />}
+      {options.map((o) => {
+        const on = o.value === value;
+        return (
+          <Pressable
+            key={o.value}
+            style={styles.segItem}
+            onPress={() => onChange(o.value)}
+            accessibilityRole="tab"
+            accessibilityState={{ selected: on }}
+          >
+            <Ionicons name={o.icon} size={17} color={on ? C.ink : C.muted} />
+            <Text style={[styles.segText, on && { color: C.ink }]}>{o.label}</Text>
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
-  safeArea: {
-    flex: 1,
-    backgroundColor: '#F8FAFC',
+  safeArea: { flex: 1, backgroundColor: C.paper },
+  list: { paddingHorizontal: S.gutter, paddingBottom: 40 },
+  header: { paddingTop: S.md, paddingBottom: S.lg, gap: S.lg },
+  headerTop: { flexDirection: 'row', alignItems: 'flex-start', gap: S.md },
+  greeting: { marginTop: S.xs },
+  avatar: {
+    width: 44,
+    height: 44,
+    borderRadius: R.pill,
+    backgroundColor: C.ink,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
-  header: {
-    backgroundColor: '#FFFFFF',
-    paddingHorizontal: 20,
-    paddingTop: 12,
-    paddingBottom: 16,
+  avatarText: { color: C.onInk, fontSize: 18, fontWeight: '600' },
+  stopRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: S.md,
+    paddingVertical: S.md,
+    borderTopWidth: 1,
     borderBottomWidth: 1,
-    borderBottomColor: '#E2E8F0',
+    borderColor: C.rule,
   },
-  headerTop: {
+  change: { fontSize: 15, fontWeight: '600', color: C.accent },
+  seg: {
     flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    marginBottom: 14,
+    backgroundColor: C.sunken,
+    borderRadius: R.control + 2,
+    padding: 4,
   },
-  brandingGroup: {
-    flexDirection: 'row',
-    alignItems: 'center',
+  segThumb: {
+    position: 'absolute',
+    top: 4,
+    bottom: 4,
+    left: 4,
+    borderRadius: R.control,
+    backgroundColor: C.surface,
+    shadowColor: '#0C2A1E',
+    shadowOpacity: 0.1,
+    shadowRadius: 6,
+    shadowOffset: { width: 0, height: 2 },
+    elevation: 2,
   },
-  logoBadge: {
-    width: 40,
+  segItem: {
+    flex: 1,
     height: 40,
-    borderRadius: 12,
-    backgroundColor: '#0D9488',
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginRight: 10,
-  },
-  brandTitle: {
-    fontSize: 19,
-    fontWeight: '800',
-    color: '#0F172A',
-    letterSpacing: -0.5,
-  },
-  brandSubtitle: {
-    fontSize: 12,
-    color: '#0D9488',
-    fontWeight: '600',
-  },
-  profileBadgeBtn: {
-    padding: 4,
-  },
-  directionTabsContainer: {
-    flexDirection: 'row',
-    backgroundColor: '#F1F5F9',
-    padding: 4,
-    borderRadius: 14,
-    marginBottom: 12,
-    gap: 4,
-  },
-  directionTab: {
-    flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    paddingVertical: 10,
-    borderRadius: 10,
+    gap: 6,
   },
-  directionTabActive: {
-    backgroundColor: '#0D9488',
-  },
-  directionTabActiveReturn: {
-    backgroundColor: '#8B5CF6',
-  },
-  directionTabText: {
-    fontSize: 13,
-    fontWeight: '700',
-    color: '#64748B',
-    marginLeft: 6,
-  },
-  directionTabTextActive: {
-    color: '#FFFFFF',
-  },
-  pickupSwitcherCard: {
+  segText: { fontSize: 15, fontWeight: '600', color: C.muted },
+  search: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
-    backgroundColor: '#F0FDFA',
-    borderWidth: 1.5,
-    borderColor: '#CCFBF1',
-    borderRadius: 14,
-    padding: 12,
-  },
-  pickupSwitcherLeft: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    flex: 1,
-  },
-  pickupIconBg: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-    backgroundColor: '#99F6E4',
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginRight: 10,
-  },
-  pickupLabel: {
-    fontSize: 11,
-    color: '#0F766E',
-    fontWeight: '600',
-    textTransform: 'uppercase',
-  },
-  pickupValue: {
-    fontSize: 14,
-    fontWeight: '700',
-    color: '#0F172A',
-    marginTop: 1,
-  },
-  switchChip: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: '#CCFBF1',
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: 16,
-  },
-  switchChipText: {
-    fontSize: 12,
-    fontWeight: '700',
-    color: '#0F766E',
-    marginRight: 4,
-  },
-  searchSection: {
-    paddingHorizontal: 20,
-    paddingTop: 16,
-    paddingBottom: 8,
-  },
-  searchBar: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: '#FFFFFF',
-    borderWidth: 1.5,
-    borderColor: '#E2E8F0',
-    borderRadius: 12,
-    paddingHorizontal: 12,
+    gap: S.sm,
     height: 48,
-    marginBottom: 12,
+    paddingHorizontal: S.md,
+    backgroundColor: C.surface,
+    borderRadius: R.control,
+    borderWidth: 1,
+    borderColor: C.rule,
   },
-  searchIcon: {
-    marginRight: 8,
-  },
-  searchInput: {
-    flex: 1,
-    fontSize: 14,
-    color: '#0F172A',
-  },
-  filterRow: {
-    flexDirection: 'row',
-    gap: 8,
-  },
-  filterChip: {
+  searchInput: { flex: 1, fontSize: 16, color: C.ink, height: '100%' },
+  filterRow: { flexDirection: 'row', gap: S.sm },
+  chip: {
+    height: 36,
     paddingHorizontal: 14,
-    paddingVertical: 6,
-    borderRadius: 20,
-    backgroundColor: '#E2E8F0',
-  },
-  filterChipSelected: {
-    backgroundColor: '#0D9488',
-  },
-  filterChipText: {
-    fontSize: 13,
-    fontWeight: '600',
-    color: '#475569',
-  },
-  filterChipTextSelected: {
-    color: '#FFFFFF',
-  },
-  listContainer: {
-    padding: 20,
-    paddingBottom: 40,
-  },
-  emptyContainer: {
-    alignItems: 'center',
+    borderRadius: R.pill,
+    borderWidth: 1,
+    borderColor: C.ruleStrong,
     justifyContent: 'center',
-    paddingVertical: 40,
   },
-  emptyTitle: {
-    fontSize: 16,
-    fontWeight: '700',
-    color: '#64748B',
-    marginTop: 12,
-  },
-  emptySubtitle: {
-    fontSize: 13,
-    color: '#94A3B8',
-    marginTop: 4,
-    textAlign: 'center',
-    paddingHorizontal: 20,
-  },
+  chipOn: { backgroundColor: C.ink, borderColor: C.ink },
+  chipText: { fontSize: 14, fontWeight: '500', color: C.ink2 },
+  chipTextOn: { color: C.onInk },
+  empty: { alignItems: 'center', paddingVertical: 48, gap: S.xs },
 });

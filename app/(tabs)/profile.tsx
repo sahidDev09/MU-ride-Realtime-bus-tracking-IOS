@@ -1,457 +1,189 @@
-import React, { useState, useEffect } from 'react';
-import {
-  View,
-  Text,
-  StyleSheet,
-  Image,
-  TouchableOpacity,
-  ScrollView,
-  StatusBar,
-  Alert,
-} from 'react-native';
+import React, { useState, useCallback } from 'react';
+import { View, Text, StyleSheet, ScrollView, Alert } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import Animated, { FadeInDown } from 'react-native-reanimated';
+import { Image } from 'expo-image';
 import { Ionicons } from '@expo/vector-icons';
-import { useRouter } from 'expo-router';
+import { useFocusEffect, useRouter } from 'expo-router';
 import { UserProfile } from '@/types/transit';
 import { UNIVERSITY_STOPS } from '@/constants/mockData';
 import { storageService, DEFAULT_USER_PROFILE } from '@/services/storageService';
+import { Button } from '@/components/ui/Tap';
+import { C, M, R, S, T, shadow } from '@/constants/design';
+
+const PLACEHOLDER_PHOTO =
+  'https://images.unsplash.com/photo-1578632767115-351597cf2477?w=400&auto=format&fit=crop&q=80';
+
+// Fixed bar widths so the code reads as a code, not noise.
+const BARS = [3, 1, 2, 1, 4, 1, 1, 3, 2, 1, 1, 4, 2, 1, 3, 1, 2, 2, 1, 4, 1, 3, 1, 1, 2, 4, 1, 2, 1, 3, 2, 1];
 
 export default function ProfileScreen() {
   const router = useRouter();
   const [profile, setProfile] = useState<UserProfile | null>(null);
 
-  useEffect(() => {
-    loadProfile();
-  }, []);
-
-  const loadProfile = async () => {
-    const data = await storageService.getUserProfile();
-    setProfile(data);
-  };
-
-  const handleEditOnboarding = () => {
-    router.push('/onboarding' as any);
-  };
+  // Reload when the tab regains focus, so edits from onboarding show up.
+  useFocusEffect(
+    useCallback(() => {
+      storageService.getUserProfile().then(setProfile);
+    }, [])
+  );
 
   const handleResetOnboarding = async () => {
-    Alert.alert(
-      'Restart Onboarding Flow',
-      'This will reset your onboarding state so you can test the full 3-step onboarding flow again.',
-      [
-        { text: 'Cancel', style: 'cancel' },
-        {
-          text: 'Restart Onboarding',
-          style: 'destructive',
-          onPress: async () => {
-            const resetProfile = { ...DEFAULT_USER_PROFILE, onboardingCompleted: false };
-            await storageService.saveUserProfile(resetProfile);
-            router.replace('/onboarding' as any);
-          },
+    Alert.alert('Restart onboarding?', 'Your details will be reset so you can go through setup again.', [
+      { text: 'Cancel', style: 'cancel' },
+      {
+        text: 'Restart',
+        style: 'destructive',
+        onPress: async () => {
+          await storageService.saveUserProfile({ ...DEFAULT_USER_PROFILE, onboardingCompleted: false });
+          router.replace('/onboarding' as any);
         },
-      ]
-    );
+      },
+    ]);
   };
 
-  const activePickupStop =
-    UNIVERSITY_STOPS.find((s) => s.id === profile?.defaultPickupId) || UNIVERSITY_STOPS[1];
+  const stop = UNIVERSITY_STOPS.find((s) => s.id === profile?.defaultPickupId) || UNIVERSITY_STOPS[1];
+  const studentId = profile?.studentId || '2023-882-019';
 
   return (
     <SafeAreaView style={styles.safeArea} edges={['top', 'left', 'right']}>
-      <StatusBar barStyle="dark-content" />
+      <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
+        <Text style={T.hero} accessibilityRole="header">
+          Transit pass
+        </Text>
+        <Text style={[T.small, { marginTop: S.xs }]}>Show this when you board.</Text>
 
-      {/* Header Bar */}
-      <View style={styles.header}>
-        <View>
-          <Text style={styles.headerTitle}>Student Transit ID</Text>
-          <Text style={styles.headerSubtitle}>Digital Verification & Pass</Text>
-        </View>
-
-        {/* Quick Test Onboarding Button in Header */}
-        <TouchableOpacity
-          style={styles.testHeaderBtn}
-          onPress={handleResetOnboarding}
-          activeOpacity={0.8}
-        >
-          <Ionicons name="refresh-circle-outline" size={20} color="#0D9488" />
-          <Text style={styles.testHeaderBtnText}>Test Flow</Text>
-        </TouchableOpacity>
-      </View>
-
-      <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
-        {/* Digital Student ID Card */}
-        <View style={styles.idCardContainer}>
-          {/* Card Top Banner */}
-          <View style={styles.idCardHeader}>
-            <View style={styles.universityLogoRow}>
-              <View style={styles.uniBadge}>
-                <Ionicons name="school" size={20} color="#0D9488" />
-              </View>
-              <View>
-                <Text style={styles.uniName}>METROPOLITAN UNIVERSITY</Text>
-                <Text style={styles.passTitle}>Official Student Transit Pass</Text>
-              </View>
+        <Animated.View entering={FadeInDown.duration(M.short)} style={styles.pass}>
+          <View style={styles.passTop}>
+            <View style={styles.uni}>
+              <Ionicons name="school" size={16} color={C.onInk} />
+              <Text style={styles.uniName}>Metropolitan University</Text>
             </View>
-
-            <View style={styles.verifiedBadge}>
-              <Ionicons name="checkmark-circle" size={14} color="#047857" />
-              <Text style={styles.verifiedText}>Verified (Test Mode)</Text>
+            <View style={styles.verified}>
+              <Ionicons name="checkmark-circle" size={14} color={C.mintStrong} />
+              <Text style={styles.verifiedText}>Verified</Text>
             </View>
           </View>
 
-          {/* Student Photo & Identity Details */}
-          <View style={styles.idCardBody}>
+          <View style={styles.identity}>
             <Image
-              source={{
-                uri:
-                  profile?.idCardImage ||
-                  'https://images.unsplash.com/photo-1578632767115-351597cf2477?w=400&auto=format&fit=crop&q=80',
-              }}
-              style={styles.idPhoto}
+              source={{ uri: profile?.idCardImage || PLACEHOLDER_PHOTO }}
+              style={styles.photo}
+              contentFit="cover"
+              transition={200}
+              accessibilityLabel="Your ID photo"
             />
-
-            <View style={styles.idDetails}>
-              <Text style={styles.studentName}>{profile?.fullName || 'Alex Vance'}</Text>
-              <Text style={styles.studentDept}>{profile?.department || 'Computer Science & Eng'}</Text>
-              
-              <View style={styles.idNumBadge}>
-                <Text style={styles.idNumLabel}>ID NO:</Text>
-                <Text style={styles.idNumValue}>{profile?.studentId || '2023-882-019'}</Text>
-              </View>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.name} numberOfLines={2}>
+                {profile?.fullName || 'Alex Vance'}
+              </Text>
+              <Text style={styles.dept} numberOfLines={2}>
+                {profile?.department || 'Computer Science & Eng'}
+              </Text>
             </View>
           </View>
 
-          {/* Barcode Mock Visual */}
-          <View style={styles.barcodeSection}>
-            <View style={styles.barcodeLines}>
-              {Array.from({ length: 28 }).map((_, i) => (
-                <View
-                  key={i}
-                  style={[
-                    styles.barcodeBar,
-                    { width: (i % 3 === 0 ? 4 : i % 2 === 0 ? 2 : 1), opacity: i % 5 === 0 ? 0.4 : 1 },
-                  ]}
-                />
+          <View>
+            <Text style={styles.idLabel}>Student ID</Text>
+            <Text style={[T.figure, styles.idNum]} accessibilityLabel={`Student ID ${studentId.split('').join(' ')}`}>
+              {studentId}
+            </Text>
+          </View>
+
+          <View style={styles.code} accessible accessibilityLabel="Boarding code">
+            <View style={styles.bars}>
+              {BARS.map((w, i) => (
+                <View key={i} style={[styles.bar, { width: w * 1.5 }]} />
               ))}
             </View>
-            <Text style={styles.barcodeText}>PASS-AUTH-88902-VALID</Text>
+            <Text style={styles.codeText}>Test mode pass</Text>
           </View>
+        </Animated.View>
+
+        <View style={styles.list}>
+          <Row icon="location-outline" label="Pick-up stop" value={stop.name} sub={stop.address} />
+          <View style={styles.rule} />
+          <Row
+            icon="shield-checkmark-outline"
+            label="ID check"
+            value="Verified in test mode"
+            sub="The photo check is simulated in this build."
+          />
         </View>
 
-        {/* Saved Transit Preferences */}
-        <View style={styles.sectionContainer}>
-          <Text style={styles.sectionHeader}>Saved Transit Preferences</Text>
-
-          {/* Preferred Pickup Location Card */}
-          <View style={styles.prefCard}>
-            <View style={styles.prefIconBg}>
-              <Ionicons name="location" size={22} color="#0D9488" />
-            </View>
-            <View style={styles.prefInfo}>
-              <Text style={styles.prefLabel}>Default Pick-up Point</Text>
-              <Text style={styles.prefTitle}>{activePickupStop.name}</Text>
-              <Text style={styles.prefSubtitle}>{activePickupStop.address}</Text>
-            </View>
-          </View>
-
-          {/* Verification Status Card */}
-          <View style={styles.prefCard}>
-            <View style={[styles.prefIconBg, { backgroundColor: '#D1FAE5' }]}>
-              <Ionicons name="shield-checkmark" size={22} color="#059669" />
-            </View>
-            <View style={styles.prefInfo}>
-              <Text style={styles.prefLabel}>ID Verification Status</Text>
-              <Text style={[styles.prefTitle, { color: '#047857' }]}>Status: Verified (Test Mode)</Text>
-              <Text style={styles.prefSubtitle}>Mock OCR verification passed for test build.</Text>
-            </View>
-          </View>
-        </View>
-
-        {/* Actions Row */}
-        <View style={styles.actionsContainer}>
-          <TouchableOpacity
-            style={styles.editProfileBtn}
-            onPress={handleEditOnboarding}
-            activeOpacity={0.85}
-          >
-            <Ionicons name="create-outline" size={20} color="#FFFFFF" />
-            <Text style={styles.editProfileText}>Edit Student Profile</Text>
-          </TouchableOpacity>
-
-          <TouchableOpacity
-            style={styles.resetOnboardingBtn}
-            onPress={handleResetOnboarding}
-            activeOpacity={0.85}
-          >
-            <Ionicons name="refresh" size={18} color="#0F766E" />
-            <Text style={styles.resetOnboardingText}>Restart Onboarding Flow</Text>
-          </TouchableOpacity>
+        <View style={{ gap: S.sm }}>
+          <Button label="Edit details" icon="create-outline" onPress={() => router.push('/onboarding' as any)} />
+          <Button label="Restart onboarding" icon="refresh" variant="secondary" onPress={handleResetOnboarding} />
         </View>
       </ScrollView>
     </SafeAreaView>
   );
 }
 
+function Row({
+  icon,
+  label,
+  value,
+  sub,
+}: {
+  icon: keyof typeof Ionicons.glyphMap;
+  label: string;
+  value: string;
+  sub: string;
+}) {
+  return (
+    <View style={styles.row} accessible accessibilityLabel={`${label}: ${value}. ${sub}`}>
+      <Ionicons name={icon} size={22} color={C.ink2} style={{ marginTop: 2 }} />
+      <View style={{ flex: 1 }}>
+        <Text style={T.label}>{label}</Text>
+        <Text style={T.bodyStrong}>{value}</Text>
+        <Text style={[T.small, { marginTop: 1 }]}>{sub}</Text>
+      </View>
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
-  safeArea: {
-    flex: 1,
-    backgroundColor: '#F8FAFC',
-  },
-  header: {
-    backgroundColor: '#FFFFFF',
-    paddingHorizontal: 20,
-    paddingTop: 16,
-    paddingBottom: 16,
-    borderBottomWidth: 1,
-    borderBottomColor: '#E2E8F0',
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
-  headerTitle: {
-    fontSize: 22,
-    fontWeight: '800',
-    color: '#0F172A',
-  },
-  headerSubtitle: {
-    fontSize: 13,
-    color: '#64748B',
-    marginTop: 2,
-  },
-  testHeaderBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: '#F0FDFA',
-    borderWidth: 1,
-    borderColor: '#CCFBF1',
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 16,
-  },
-  testHeaderBtnText: {
-    fontSize: 12,
-    fontWeight: '700',
-    color: '#0F766E',
-    marginLeft: 4,
-  },
-  scrollContent: {
-    padding: 20,
-    paddingBottom: 40,
-  },
-  idCardContainer: {
-    backgroundColor: '#FFFFFF',
+  safeArea: { flex: 1, backgroundColor: C.paper },
+  scroll: { padding: S.gutter, paddingBottom: 48 },
+  pass: {
+    marginTop: S.xl,
+    marginBottom: S.xxl,
+    backgroundColor: C.ink,
     borderRadius: 20,
-    borderWidth: 1.5,
-    borderColor: '#0D9488',
-    overflow: 'hidden',
-    shadowColor: '#0F172A',
-    shadowOffset: { width: 0, height: 6 },
-    shadowOpacity: 0.12,
-    shadowRadius: 16,
-    elevation: 6,
-    marginBottom: 24,
+    padding: S.xl,
+    gap: S.xl,
+    ...shadow.lift,
   },
-  idCardHeader: {
-    backgroundColor: '#0F172A',
-    padding: 16,
-    flexDirection: 'row',
+  passTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  uni: { flexDirection: 'row', alignItems: 'center', gap: S.sm },
+  uniName: { color: C.onInk, fontSize: 14, fontWeight: '600' },
+  verified: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  verifiedText: { color: C.mintStrong, fontSize: 13, fontWeight: '600' },
+  identity: { flexDirection: 'row', alignItems: 'center', gap: S.lg },
+  photo: { width: 76, height: 92, borderRadius: R.control, backgroundColor: C.ink2 },
+  name: { ...T.title, color: C.onInk },
+  dept: { fontSize: 14, color: C.inkMuted, marginTop: 4, lineHeight: 19 },
+  idLabel: { fontSize: 13, color: C.inkMuted, fontWeight: '500' },
+  idNum: { fontSize: 34, lineHeight: 38, color: C.onInk, marginTop: 2 },
+  code: {
+    backgroundColor: C.paper,
+    borderRadius: R.control,
+    paddingVertical: S.md,
     alignItems: 'center',
-    justifyContent: 'space-between',
+    gap: S.sm,
   },
-  universityLogoRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
-  uniBadge: {
-    width: 34,
-    height: 34,
-    borderRadius: 17,
-    backgroundColor: '#CCFBF1',
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginRight: 10,
-  },
-  uniName: {
-    color: '#FFFFFF',
-    fontSize: 11,
-    fontWeight: '800',
-    letterSpacing: 0.8,
-  },
-  passTitle: {
-    color: '#2DD4BF',
-    fontSize: 12,
-    fontWeight: '600',
-  },
-  verifiedBadge: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: '#D1FAE5',
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    borderRadius: 12,
-  },
-  verifiedText: {
-    fontSize: 10,
-    fontWeight: '700',
-    color: '#047857',
-    marginLeft: 4,
-  },
-  idCardBody: {
-    flexDirection: 'row',
-    padding: 16,
-    alignItems: 'center',
-  },
-  idPhoto: {
-    width: 80,
-    height: 96,
-    borderRadius: 12,
-    backgroundColor: '#E2E8F0',
+  bars: { flexDirection: 'row', height: 40, gap: 2.5 },
+  bar: { height: '100%', backgroundColor: C.ink },
+  codeText: { fontSize: 13, color: C.muted, fontWeight: '500' },
+  list: {
+    backgroundColor: C.surface,
+    borderRadius: R.card,
     borderWidth: 1,
-    borderColor: '#CBD5E1',
+    borderColor: C.rule,
+    paddingHorizontal: S.lg,
+    marginBottom: S.xl,
   },
-  idDetails: {
-    flex: 1,
-    marginLeft: 16,
-  },
-  studentName: {
-    fontSize: 18,
-    fontWeight: '800',
-    color: '#0F172A',
-  },
-  studentDept: {
-    fontSize: 13,
-    color: '#64748B',
-    marginTop: 2,
-  },
-  idNumBadge: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: '#F0FDFA',
-    borderWidth: 1,
-    borderColor: '#99F6E4',
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: 8,
-    alignSelf: 'flex-start',
-    marginTop: 10,
-  },
-  idNumLabel: {
-    fontSize: 11,
-    fontWeight: '700',
-    color: '#0F766E',
-    marginRight: 4,
-  },
-  idNumValue: {
-    fontSize: 12,
-    fontWeight: '800',
-    color: '#0F172A',
-  },
-  barcodeSection: {
-    backgroundColor: '#FAFAFA',
-    borderTopWidth: 1,
-    borderTopColor: '#F1F5F9',
-    padding: 12,
-    alignItems: 'center',
-  },
-  barcodeLines: {
-    flexDirection: 'row',
-    height: 28,
-    alignItems: 'center',
-    gap: 3,
-  },
-  barcodeBar: {
-    height: '100%',
-    backgroundColor: '#1E293B',
-  },
-  barcodeText: {
-    fontSize: 10,
-    fontWeight: '700',
-    color: '#64748B',
-    letterSpacing: 2,
-    marginTop: 4,
-  },
-  sectionContainer: {
-    marginBottom: 20,
-  },
-  sectionHeader: {
-    fontSize: 15,
-    fontWeight: '700',
-    color: '#334155',
-    marginBottom: 12,
-  },
-  prefCard: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: '#FFFFFF',
-    padding: 16,
-    borderRadius: 16,
-    marginBottom: 10,
-    borderWidth: 1,
-    borderColor: '#E2E8F0',
-  },
-  prefIconBg: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    backgroundColor: '#CCFBF1',
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginRight: 14,
-  },
-  prefInfo: {
-    flex: 1,
-  },
-  prefLabel: {
-    fontSize: 11,
-    color: '#64748B',
-    fontWeight: '600',
-  },
-  prefTitle: {
-    fontSize: 15,
-    fontWeight: '700',
-    color: '#0F172A',
-    marginTop: 2,
-  },
-  prefSubtitle: {
-    fontSize: 12,
-    color: '#94A3B8',
-    marginTop: 2,
-  },
-  actionsContainer: {
-    gap: 10,
-  },
-  editProfileBtn: {
-    backgroundColor: '#0D9488',
-    height: 52,
-    borderRadius: 16,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    shadowColor: '#0D9488',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.25,
-    shadowRadius: 8,
-    elevation: 4,
-  },
-  editProfileText: {
-    color: '#FFFFFF',
-    fontSize: 15,
-    fontWeight: '700',
-    marginLeft: 8,
-  },
-  resetOnboardingBtn: {
-    backgroundColor: '#F0FDFA',
-    borderWidth: 1.5,
-    borderColor: '#99F6E4',
-    height: 52,
-    borderRadius: 16,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  resetOnboardingText: {
-    color: '#0F766E',
-    fontSize: 15,
-    fontWeight: '700',
-    marginLeft: 8,
-  },
+  row: { flexDirection: 'row', gap: S.md, paddingVertical: S.lg },
+  rule: { height: 1, backgroundColor: C.rule, marginLeft: 34 },
 });

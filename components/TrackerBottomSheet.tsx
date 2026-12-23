@@ -1,11 +1,14 @@
 import React from 'react';
-import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
+import { View, Text, StyleSheet } from 'react-native';
+import Animated, { FadeInDown, FadeOutUp } from 'react-native-reanimated';
 import { BusLiveState, BusRoute } from '@/types/transit';
+import { Button } from './ui/Tap';
+import { C, M, R, S, STATUS, T, shadow } from '@/constants/design';
 
 interface TrackerBottomSheetProps {
   route: BusRoute;
   liveState: BusLiveState;
+  selectedPickupId: string;
   selectedPickupName: string;
   isNotificationEnabled: boolean;
   onToggleNotification: () => void;
@@ -15,217 +18,103 @@ interface TrackerBottomSheetProps {
 export const TrackerBottomSheet: React.FC<TrackerBottomSheetProps> = ({
   route,
   liveState,
+  selectedPickupId,
   selectedPickupName,
   isNotificationEnabled,
   onToggleNotification,
   onOpenDriverDetails,
 }) => {
-  const etaMinutes = liveState.etaMinutesToPickup[route.stops[1]?.id || ''] || 7;
+  const eta =
+    liveState.etaMinutesToPickup[selectedPickupId] ??
+    liveState.etaMinutesToPickup[route.stops[1]?.id || ''] ??
+    7;
+  const status = STATUS[route.status];
 
   return (
-    <View style={styles.sheetContainer}>
-      {/* Handle pill */}
-      <View style={styles.dragPill} />
-
-      {/* Header Info */}
-      <View style={styles.headerRow}>
-        <View>
-          <Text style={styles.busTitle}>{route.busNumber} • {route.routeName}</Text>
-          <Text style={styles.pickupSubtitle}>Target Stop: {selectedPickupName}</Text>
+    <View style={styles.sheet}>
+      <View style={styles.tagRow}>
+        <View style={styles.busTag}>
+          <Text style={styles.busTagText}>{route.busNumber.replace('Bus #', 'Bus ')}</Text>
         </View>
-
-        <View style={styles.etaBadge}>
-          <Text style={styles.etaValue}>{etaMinutes}</Text>
-          <Text style={styles.etaUnit}>MINS ETA</Text>
-        </View>
+        <Text style={[styles.status, { color: status.color }]}>{status.label}</Text>
       </View>
+      <Text style={[T.heading, { marginTop: S.sm }]} numberOfLines={1}>
+        {route.routeName}
+      </Text>
 
-      {/* Stats Bar */}
-      <View style={styles.statsBar}>
-        <View style={styles.statItem}>
-          <Ionicons name="speedometer-outline" size={18} color="#0D9488" />
-          <Text style={styles.statLabel}>Current Speed</Text>
-          <Text style={styles.statValue}>{liveState.speedKmh} km/h</Text>
+      <View style={styles.etaRow} accessible accessibilityLabel={`${eta} minutes to ${selectedPickupName}`}>
+        <View style={styles.etaClip}>
+          <Animated.Text
+            key={eta}
+            entering={FadeInDown.duration(M.short)}
+            exiting={FadeOutUp.duration(M.micro)}
+            style={[T.figure, styles.etaNum]}
+          >
+            {eta}
+          </Animated.Text>
         </View>
-
-        <View style={styles.statDivider} />
-
-        <View style={styles.statItem}>
-          <Ionicons name="location-outline" size={18} color="#0D9488" />
-          <Text style={styles.statLabel}>Distance Left</Text>
-          <Text style={styles.statValue}>{liveState.remainingDistanceKm} km</Text>
-        </View>
-
-        <View style={styles.statDivider} />
-
-        <View style={styles.statItem}>
-          <Ionicons name="pulse-outline" size={18} color="#10B981" />
-          <Text style={styles.statLabel}>Signal</Text>
-          <Text style={styles.statValue}>Live GPS</Text>
-        </View>
-      </View>
-
-      {/* Primary Action Buttons */}
-      <View style={styles.actionRow}>
-        <TouchableOpacity
-          style={[styles.notifyBtn, isNotificationEnabled && styles.notifyBtnActive]}
-          onPress={onToggleNotification}
-          activeOpacity={0.8}
-        >
-          <Ionicons
-            name={isNotificationEnabled ? 'notifications' : 'notifications-outline'}
-            size={20}
-            color={isNotificationEnabled ? '#FFFFFF' : '#0D9488'}
-          />
-          <Text style={[styles.notifyBtnText, isNotificationEnabled && styles.notifyBtnTextActive]}>
-            {isNotificationEnabled ? '500m Alert On' : 'Notify Me on Arrival'}
+        <View style={{ paddingBottom: 8 }}>
+          <Text style={styles.etaUnit}>min</Text>
+          <Text style={T.small} numberOfLines={1}>
+            to {selectedPickupName}
           </Text>
-        </TouchableOpacity>
+        </View>
+      </View>
 
-        <TouchableOpacity
-          style={styles.detailsBtn}
-          onPress={onOpenDriverDetails}
-          activeOpacity={0.8}
-        >
-          <Ionicons name="person-circle-outline" size={20} color="#FFFFFF" />
-          <Text style={styles.detailsBtnText}>View Details</Text>
-        </TouchableOpacity>
+      <View style={styles.stats}>
+        <Text style={styles.stat}>
+          <Text style={styles.statVal}>{liveState.speedKmh}</Text> km/h
+        </Text>
+        <View style={styles.statRule} />
+        <Text style={styles.stat}>
+          <Text style={styles.statVal}>{liveState.remainingDistanceKm}</Text> km to campus
+        </Text>
+      </View>
+
+      <View style={styles.actions}>
+        <Button
+          variant="secondary"
+          icon={isNotificationEnabled ? 'notifications' : 'notifications-outline'}
+          label={isNotificationEnabled ? 'Alert is on' : 'Alert me'}
+          onPress={onToggleNotification}
+          accessibilityState={{ selected: isNotificationEnabled }}
+          style={[{ flex: 1 }, isNotificationEnabled && styles.alertOn]}
+        />
+        <Button variant="ink" icon="person-outline" label="Driver" onPress={onOpenDriverDetails} style={{ flex: 1 }} />
       </View>
     </View>
   );
 };
 
 const styles = StyleSheet.create({
-  sheetContainer: {
-    backgroundColor: '#FFFFFF',
-    borderTopLeftRadius: 24,
-    borderTopRightRadius: 24,
-    paddingHorizontal: 20,
-    paddingTop: 12,
-    paddingBottom: 24,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: -4 },
-    shadowOpacity: 0.12,
-    shadowRadius: 12,
-    elevation: 10,
+  sheet: {
+    backgroundColor: C.paper,
+    borderRadius: R.sheet,
+    padding: S.xl,
+    borderWidth: 1,
+    borderColor: C.rule,
+    ...shadow.lift,
+  },
+  tagRow: { flexDirection: 'row', alignItems: 'center', gap: S.sm },
+  busTag: { backgroundColor: C.ink, borderRadius: 6, paddingHorizontal: 8, paddingVertical: 3 },
+  busTagText: { color: C.onInk, fontSize: 13, fontWeight: '600', fontVariant: ['tabular-nums'] },
+  status: { fontSize: 13, fontWeight: '600' },
+  etaRow: { flexDirection: 'row', alignItems: 'flex-end', gap: S.sm, marginTop: S.xs },
+  etaClip: { height: 72, justifyContent: 'flex-end', overflow: 'hidden' },
+  etaNum: { fontSize: 68, lineHeight: 72, letterSpacing: -2.5 },
+  etaUnit: { fontFamily: T.figure.fontFamily, fontSize: 22, color: C.ink, letterSpacing: -0.4 },
+  stats: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: S.md,
+    marginTop: S.md,
+    paddingTop: S.md,
     borderTopWidth: 1,
-    borderTopColor: '#E2E8F0',
+    borderTopColor: C.rule,
   },
-  dragPill: {
-    width: 40,
-    height: 5,
-    borderRadius: 3,
-    backgroundColor: '#CBD5E1',
-    alignSelf: 'center',
-    marginBottom: 16,
-  },
-  headerRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    marginBottom: 16,
-  },
-  busTitle: {
-    fontSize: 18,
-    fontWeight: '800',
-    color: '#0F172A',
-  },
-  pickupSubtitle: {
-    fontSize: 13,
-    color: '#64748B',
-    marginTop: 2,
-  },
-  etaBadge: {
-    backgroundColor: '#F0FDFA',
-    borderWidth: 1.5,
-    borderColor: '#99F6E4',
-    borderRadius: 14,
-    paddingHorizontal: 14,
-    paddingVertical: 8,
-    alignItems: 'center',
-  },
-  etaValue: {
-    fontSize: 20,
-    fontWeight: '900',
-    color: '#0D9488',
-    lineHeight: 22,
-  },
-  etaUnit: {
-    fontSize: 9,
-    fontWeight: '800',
-    color: '#0F766E',
-    marginTop: 1,
-  },
-  statsBar: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    backgroundColor: '#F8FAFC',
-    padding: 12,
-    borderRadius: 14,
-    marginBottom: 18,
-  },
-  statItem: {
-    flex: 1,
-    alignItems: 'center',
-  },
-  statLabel: {
-    fontSize: 11,
-    color: '#64748B',
-    marginTop: 2,
-  },
-  statValue: {
-    fontSize: 13,
-    fontWeight: '700',
-    color: '#1E293B',
-    marginTop: 1,
-  },
-  statDivider: {
-    width: 1,
-    height: 28,
-    backgroundColor: '#E2E8F0',
-  },
-  actionRow: {
-    flexDirection: 'row',
-    gap: 12,
-  },
-  notifyBtn: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: '#F0FDFA',
-    borderWidth: 1.5,
-    borderColor: '#99F6E4',
-    paddingVertical: 14,
-    borderRadius: 14,
-  },
-  notifyBtnActive: {
-    backgroundColor: '#F59E0B',
-    borderColor: '#F59E0B',
-  },
-  notifyBtnText: {
-    color: '#0F766E',
-    fontWeight: '700',
-    fontSize: 13,
-    marginLeft: 6,
-  },
-  notifyBtnTextActive: {
-    color: '#FFFFFF',
-  },
-  detailsBtn: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: '#0F172A',
-    paddingVertical: 14,
-    borderRadius: 14,
-  },
-  detailsBtnText: {
-    color: '#FFFFFF',
-    fontWeight: '700',
-    fontSize: 13,
-    marginLeft: 6,
-  },
+  stat: { fontSize: 14, color: C.muted },
+  statVal: { color: C.ink, fontWeight: '600', fontVariant: ['tabular-nums'] },
+  statRule: { width: 1, height: 14, backgroundColor: C.ruleStrong },
+  actions: { flexDirection: 'row', gap: S.sm, marginTop: S.lg },
+  alertOn: { backgroundColor: C.mint, borderColor: C.mintStrong },
 });

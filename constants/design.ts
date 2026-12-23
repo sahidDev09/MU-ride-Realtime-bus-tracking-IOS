@@ -1,39 +1,39 @@
-// MU-ride design tokens. Hallmark theme: Dose (dealt 1/3), app scope.
-// Warm paper, green-black ink, one green that does every signal.
+// MU-ride design tokens: white pages, soft grey cards, black pills, one lime highlight.
 import { Platform, TextStyle } from 'react-native';
 
 export const C = {
-  paper: '#FAF7EF',
-  surface: '#FFFFFF',
-  sunken: '#F2EFE6',
-  mint: '#E9F8EF',
-  mintStrong: '#A9E8C6',
-  ink: '#0C1C16',
-  ink2: '#26342F',
-  muted: '#54655D',
-  faint: '#8A968F',
-  rule: '#E3E0D5',
-  ruleStrong: '#CBD6C9',
-  accent: '#007948',
-  accentDeep: '#005F3A',
-  onAccent: '#F8FDFA',
-  onInk: '#FAF7EF',
-  inkMuted: '#A9B8B0',
-  scrim: 'rgba(12, 28, 22, 0.45)',
-  mapGround: '#EEEBE1',
-  mapRoad: '#FFFFFF',
+  paper: '#FFFFFF', // page
+  card: '#F3F3F4', // cards and filled inputs
+  surface: '#FFFFFF', // chips and pins that sit on cards or the map
+  sunken: '#EBEBED',
+  mint: '#EFF9E6', // selected tint
+  mintStrong: '#C9EDA8',
+  lime: '#A3E36B', // fills only (active tab, highlights); never text on white
+  ink: '#111111',
+  ink2: '#2B2B2E',
+  muted: '#8A8A90',
+  faint: '#B4B4BA',
+  rule: '#E8E8EB',
+  ruleStrong: '#DCDCE0',
+  accent: '#3D8F27', // readable green for text, icons, lines
+  accentDeep: '#2E6E1D',
+  onAccent: '#FFFFFF',
+  onInk: '#FFFFFF',
+  inkMuted: '#A9A9AF',
+  scrim: 'rgba(17, 17, 17, 0.4)',
 } as const;
 
 export const F = {
-  display: 'SchibstedGrotesk_700Bold',
-  displayMedium: 'SchibstedGrotesk_500Medium',
+  display: 'PlusJakartaSans_600SemiBold',
+  displayMedium: 'PlusJakartaSans_500Medium',
+  bold: 'PlusJakartaSans_700Bold',
 } as const;
 
-// Type scale at ~1.2. Body stays on the system face (SF Pro on iOS).
+// Headings and figures in Plus Jakarta Sans; body on the system face.
 export const T = {
-  hero: { fontFamily: F.display, fontSize: 32, lineHeight: 34, letterSpacing: -0.9, color: C.ink },
-  title: { fontFamily: F.display, fontSize: 22, lineHeight: 26, letterSpacing: -0.5, color: C.ink },
-  heading: { fontFamily: F.display, fontSize: 18, lineHeight: 22, letterSpacing: -0.3, color: C.ink },
+  hero: { fontFamily: F.display, fontSize: 34, lineHeight: 40, letterSpacing: -0.8, color: C.ink },
+  title: { fontFamily: F.display, fontSize: 22, lineHeight: 28, letterSpacing: -0.4, color: C.ink },
+  heading: { fontFamily: F.display, fontSize: 19, lineHeight: 24, letterSpacing: -0.3, color: C.ink },
   body: { fontSize: 16, lineHeight: 22, color: C.ink },
   bodyStrong: { fontSize: 16, lineHeight: 22, fontWeight: '600', color: C.ink },
   small: { fontSize: 14, lineHeight: 19, color: C.muted },
@@ -41,37 +41,30 @@ export const T = {
   figure: {
     fontFamily: F.display,
     fontVariant: ['tabular-nums'],
-    letterSpacing: -1,
+    letterSpacing: -0.6,
     color: C.ink,
   },
 } satisfies Record<string, TextStyle>;
 
 export const S = { xs: 4, sm: 8, md: 12, lg: 16, xl: 20, xxl: 28, gutter: 20 } as const;
 
-export const R = { control: 10, card: 14, sheet: 24, pill: 999 } as const;
+export const R = { control: 999, field: 18, card: 24, sheet: 28, pill: 999 } as const;
 
 export const shadow = {
   card: Platform.select({
-    ios: {
-      shadowColor: '#0C2A1E',
-      shadowOffset: { width: 0, height: 10 },
-      shadowOpacity: 0.08,
-      shadowRadius: 18,
-    },
+    ios: { shadowColor: '#000', shadowOffset: { width: 0, height: 6 }, shadowOpacity: 0.06, shadowRadius: 14 },
     default: { elevation: 2 },
   }),
   lift: Platform.select({
-    ios: {
-      shadowColor: '#0C2A1E',
-      shadowOffset: { width: 0, height: 14 },
-      shadowOpacity: 0.16,
-      shadowRadius: 24,
-    },
+    ios: { shadowColor: '#000', shadowOffset: { width: 0, height: 12 }, shadowOpacity: 0.12, shadowRadius: 24 },
     default: { elevation: 6 },
   }),
 };
 
-// Bus status in sentence case. Late is grey, never red: green is the only signal.
+// Height the floating tab bar takes from the bottom of the screen, above the safe-area inset.
+export const TAB_BAR_SPACE = 64 + 12;
+
+// Bus status in sentence case. Late is grey, never red.
 export const STATUS: Record<'On Time' | 'Delayed' | 'In Transit', { label: string; color: string }> = {
   'On Time': { label: 'On time', color: C.accent },
   'In Transit': { label: 'On the way', color: C.accent },

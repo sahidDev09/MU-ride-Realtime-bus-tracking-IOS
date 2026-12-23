@@ -5,7 +5,7 @@ import { UNIVERSITY_STOPS } from '@/constants/mockData';
 import { BusStop } from '@/types/transit';
 import { Sheet } from './ui/Sheet';
 import { Tap } from './ui/Tap';
-import { C, R, S } from '@/constants/design';
+import { C, S } from '@/constants/design';
 
 interface PickupLocationModalProps {
   visible: boolean;
@@ -48,7 +48,7 @@ export const PickupLocationModal: React.FC<PickupLocationModalProps> = ({
               accessibilityLabel={`${item.name}, ${item.address}`}
             >
               <View style={{ flex: 1 }}>
-                <Text style={[styles.name, on && { color: C.accentDeep }]}>{item.name}</Text>
+                <Text style={styles.name}>{item.name}</Text>
                 <Text style={styles.addr}>{item.address}</Text>
               </View>
               <View style={[styles.radio, on && styles.radioOn]}>
@@ -71,10 +71,10 @@ const styles = StyleSheet.create({
     minHeight: 60,
     paddingHorizontal: S.md,
     paddingVertical: S.sm,
-    borderRadius: R.control,
+    borderRadius: 18,
     gap: S.md,
   },
-  rowOn: { backgroundColor: C.mint },
+  rowOn: { backgroundColor: C.card },
   name: { fontSize: 16, fontWeight: '600', color: C.ink },
   addr: { fontSize: 14, color: C.muted, marginTop: 1 },
   radio: {
@@ -86,5 +86,5 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  radioOn: { backgroundColor: C.accent, borderColor: C.accent },
+  radioOn: { backgroundColor: C.ink, borderColor: C.ink },
 });

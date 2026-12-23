@@ -6,6 +6,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { BusLiveState, BusRoute } from '@/types/transit';
 import { UNIVERSITY_STOPS } from '@/constants/mockData';
 import { Tap } from './ui/Tap';
+import { DoubleDeckerTop } from './BusArt';
 import { C, F, R, S, shadow } from '@/constants/design';
 
 interface LiveTrackerMapProps {
@@ -95,7 +96,7 @@ export const LiveTrackerMap: React.FC<LiveTrackerMapProps> = ({
         <Marker coordinate={campus} anchor={{ x: 0.5, y: 1 }} tracksViewChanges={false}>
           <View style={styles.pinWrap}>
             <View style={styles.pill}>
-              <Text style={styles.pillText}>Campus</Text>
+              <Text style={styles.pillCampus}>Campus</Text>
             </View>
             <View style={styles.square}>
               <View style={styles.squareInner} />
@@ -103,14 +104,17 @@ export const LiveTrackerMap: React.FC<LiveTrackerMapProps> = ({
           </View>
         </Marker>
 
-        {/* Pick-up: round pin with the live ETA */}
+        {/* Pick-up: white pill with the live ETA in a black disc */}
         <Marker coordinate={pickup} anchor={{ x: 0.5, y: 1 }} zIndex={5}>
           <View style={styles.pinWrap}>
-            <View style={[styles.pill, styles.pillEta]}>
-              <Text style={styles.pillEtaNum}>{etaMinutes}</Text>
-              <Text style={styles.pillEtaUnit}>min</Text>
-              <View style={styles.pillRule} />
-              <Text style={styles.pillText}>{pickup.shortName}</Text>
+            <View style={styles.etaPill}>
+              <View style={styles.etaDisc}>
+                <Text style={styles.etaDiscNum}>{etaMinutes}</Text>
+              </View>
+              <View>
+                <Text style={styles.etaPillTitle}>{pickup.shortName}</Text>
+                <Text style={styles.etaPillSub}>min to your stop</Text>
+              </View>
             </View>
             <View style={styles.circle}>
               <View style={styles.circleInner} />
@@ -193,7 +197,7 @@ function Vehicle({
     >
       <View style={styles.vehicleBox}>
         <Animated.View style={spin}>
-          <BusTop active={active} />
+          <DoubleDeckerTop active={active} />
         </Animated.View>
         {active && (
           <View style={styles.vehicleTag}>
@@ -202,19 +206,6 @@ function Vehicle({
         )}
       </View>
     </AnimatedMarker>
-  );
-}
-
-/** A bus seen from above; the front points up (north) before rotation. */
-function BusTop({ active }: { active: boolean }) {
-  const scale = active ? 1 : 0.82;
-  return (
-    <View style={[styles.bus, active ? styles.busActive : styles.busIdle, { transform: [{ scale }] }]}>
-      <View style={styles.windshield} />
-      <View style={styles.roofHatch} />
-      <View style={[styles.roofHatch, { top: 25 }]} />
-      <View style={styles.rearGlass} />
-    </View>
   );
 }
 
@@ -229,21 +220,37 @@ const styles = StyleSheet.create({
   },
   pinWrap: { alignItems: 'center' },
   pill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    backgroundColor: C.ink,
-    borderRadius: 8,
-    paddingHorizontal: 10,
+    backgroundColor: C.surface,
+    borderRadius: R.pill,
+    paddingHorizontal: 12,
     paddingVertical: 6,
     marginBottom: 6,
     ...shadow.card,
   },
-  pillEta: { paddingLeft: 8 },
-  pillEtaNum: { fontFamily: F.display, fontSize: 17, color: C.onInk, fontVariant: ['tabular-nums'] },
-  pillEtaUnit: { fontSize: 12, color: C.onInk, marginLeft: -3, marginTop: 3 },
-  pillRule: { width: 1, height: 16, backgroundColor: 'rgba(250,247,239,0.3)' },
-  pillText: { fontSize: 13, fontWeight: '600', color: C.onInk },
+  pillCampus: { fontSize: 13, fontWeight: '600', color: C.ink },
+  etaPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    backgroundColor: C.surface,
+    borderRadius: R.pill,
+    paddingLeft: 5,
+    paddingRight: 14,
+    paddingVertical: 5,
+    marginBottom: 6,
+    ...shadow.lift,
+  },
+  etaDisc: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    backgroundColor: C.ink,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  etaDiscNum: { fontFamily: F.bold, fontSize: 14, color: C.onInk, fontVariant: ['tabular-nums'] },
+  etaPillTitle: { fontSize: 14, fontWeight: '600', color: C.ink },
+  etaPillSub: { fontSize: 12, color: C.muted },
   circle: {
     width: 22,
     height: 22,
@@ -265,50 +272,7 @@ const styles = StyleSheet.create({
     borderColor: C.surface,
   },
   squareInner: { width: 8, height: 8, backgroundColor: C.surface },
-  vehicleBox: { width: 64, height: 64, alignItems: 'center', justifyContent: 'center' },
-  bus: {
-    width: 20,
-    height: 46,
-    borderRadius: 6,
-    borderWidth: 1.5,
-    borderColor: C.surface,
-    shadowColor: '#000',
-    shadowOpacity: 0.3,
-    shadowRadius: 4,
-    shadowOffset: { width: 0, height: 2 },
-  },
-  busActive: { backgroundColor: C.accent },
-  busIdle: { backgroundColor: C.ink2 },
-  windshield: {
-    position: 'absolute',
-    top: 3,
-    left: 2,
-    right: 2,
-    height: 8,
-    borderTopLeftRadius: 4,
-    borderTopRightRadius: 4,
-    borderBottomLeftRadius: 1,
-    borderBottomRightRadius: 1,
-    backgroundColor: 'rgba(255,255,255,0.82)',
-  },
-  roofHatch: {
-    position: 'absolute',
-    top: 15,
-    left: 5,
-    right: 5,
-    height: 7,
-    borderRadius: 2,
-    backgroundColor: 'rgba(255,255,255,0.22)',
-  },
-  rearGlass: {
-    position: 'absolute',
-    bottom: 3,
-    left: 3,
-    right: 3,
-    height: 3,
-    borderRadius: 1,
-    backgroundColor: 'rgba(255,255,255,0.5)',
-  },
+  vehicleBox: { width: 76, height: 76, alignItems: 'center', justifyContent: 'center' },
   vehicleTag: {
     position: 'absolute',
     bottom: -4,

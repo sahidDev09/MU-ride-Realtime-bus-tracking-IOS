@@ -9,7 +9,7 @@ import { UserProfile } from '@/types/transit';
 import { UNIVERSITY_STOPS } from '@/constants/mockData';
 import { storageService, DEFAULT_USER_PROFILE } from '@/services/storageService';
 import { Button } from '@/components/ui/Tap';
-import { C, M, R, S, T, shadow } from '@/constants/design';
+import { C, M, R, S, T, TAB_BAR_SPACE, shadow } from '@/constants/design';
 
 const PLACEHOLDER_PHOTO =
   'https://images.unsplash.com/photo-1578632767115-351597cf2477?w=400&auto=format&fit=crop&q=80';
@@ -60,7 +60,7 @@ export default function ProfileScreen() {
               <Text style={styles.uniName}>Metropolitan University</Text>
             </View>
             <View style={styles.verified}>
-              <Ionicons name="checkmark-circle" size={14} color={C.mintStrong} />
+              <Ionicons name="checkmark-circle" size={14} color={C.lime} />
               <Text style={styles.verifiedText}>Verified</Text>
             </View>
           </View>
@@ -145,12 +145,12 @@ function Row({
 
 const styles = StyleSheet.create({
   safeArea: { flex: 1, backgroundColor: C.paper },
-  scroll: { padding: S.gutter, paddingBottom: 48 },
+  scroll: { padding: S.gutter, paddingBottom: TAB_BAR_SPACE + 56 },
   pass: {
     marginTop: S.xl,
     marginBottom: S.xxl,
     backgroundColor: C.ink,
-    borderRadius: 20,
+    borderRadius: R.card,
     padding: S.xl,
     gap: S.xl,
     ...shadow.lift,
@@ -159,16 +159,16 @@ const styles = StyleSheet.create({
   uni: { flexDirection: 'row', alignItems: 'center', gap: S.sm },
   uniName: { color: C.onInk, fontSize: 14, fontWeight: '600' },
   verified: { flexDirection: 'row', alignItems: 'center', gap: 4 },
-  verifiedText: { color: C.mintStrong, fontSize: 13, fontWeight: '600' },
+  verifiedText: { color: C.lime, fontSize: 13, fontWeight: '600' },
   identity: { flexDirection: 'row', alignItems: 'center', gap: S.lg },
-  photo: { width: 76, height: 92, borderRadius: R.control, backgroundColor: C.ink2 },
+  photo: { width: 76, height: 92, borderRadius: 18, backgroundColor: C.ink2 },
   name: { ...T.title, color: C.onInk },
   dept: { fontSize: 14, color: C.inkMuted, marginTop: 4, lineHeight: 19 },
   idLabel: { fontSize: 13, color: C.inkMuted, fontWeight: '500' },
   idNum: { fontSize: 34, lineHeight: 38, color: C.onInk, marginTop: 2 },
   code: {
     backgroundColor: C.paper,
-    borderRadius: R.control,
+    borderRadius: 16,
     paddingVertical: S.md,
     alignItems: 'center',
     gap: S.sm,
@@ -177,10 +177,8 @@ const styles = StyleSheet.create({
   bar: { height: '100%', backgroundColor: C.ink },
   codeText: { fontSize: 13, color: C.muted, fontWeight: '500' },
   list: {
-    backgroundColor: C.surface,
+    backgroundColor: C.card,
     borderRadius: R.card,
-    borderWidth: 1,
-    borderColor: C.rule,
     paddingHorizontal: S.lg,
     marginBottom: S.xl,
   },

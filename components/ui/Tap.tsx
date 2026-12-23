@@ -44,9 +44,9 @@ type ButtonProps = Omit<TapProps, 'children'> & {
   variant?: 'primary' | 'secondary' | 'ink';
 };
 
-/** The app's one button recipe: 52px, 10px radius. Primary is green; secondary is clear on a rim. */
+/** The app's one button recipe: a 56pt pill. Primary is black; secondary is soft grey. */
 export function Button({ label, icon, variant = 'primary', style, ...rest }: ButtonProps) {
-  const fg = variant === 'secondary' ? C.ink : variant === 'ink' ? C.onInk : C.onAccent;
+  const fg = variant === 'secondary' ? C.ink : C.onInk;
   return (
     <Tap haptic style={[styles.btn, styles[variant], style]} accessibilityLabel={label} {...rest}>
       {icon && <Ionicons name={icon} size={18} color={fg} />}
@@ -75,7 +75,7 @@ export function IconButton({
       {...rest}
     >
       <View>
-        <Ionicons name={icon} size={20} color={active ? C.accentDeep : C.ink} />
+        <Ionicons name={icon} size={20} color={C.ink} />
       </View>
     </Tap>
   );
@@ -83,33 +83,25 @@ export function IconButton({
 
 const styles = StyleSheet.create({
   btn: {
-    height: 52,
-    borderRadius: R.control,
+    height: 56,
+    borderRadius: R.pill,
     paddingHorizontal: S.xl,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: S.sm,
   },
-  primary: { backgroundColor: C.accent, borderBottomWidth: 3, borderBottomColor: C.accentDeep },
-  secondary: {
-    backgroundColor: C.surface,
-    borderWidth: 1,
-    borderColor: C.ruleStrong,
-    borderBottomWidth: 3,
-  },
+  primary: { backgroundColor: C.ink },
+  secondary: { backgroundColor: C.card },
   ink: { backgroundColor: C.ink },
   btnText: { fontSize: 16, fontWeight: '600' },
   icon: {
-    width: 52,
-    height: 52,
-    borderRadius: R.control,
+    width: 56,
+    height: 56,
+    borderRadius: R.pill,
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: C.surface,
-    borderWidth: 1,
-    borderColor: C.ruleStrong,
-    borderBottomWidth: 3,
   },
-  iconActive: { backgroundColor: C.mint, borderColor: C.mintStrong },
+  iconActive: { backgroundColor: C.lime },
 });

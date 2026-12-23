@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { View, Text, StyleSheet, Pressable } from 'react-native';
+import { View, Text, StyleSheet } from 'react-native';
 import Animated, {
   FadeIn,
   FadeOut,
@@ -11,8 +11,9 @@ import Animated, {
 import { Ionicons } from '@expo/vector-icons';
 import { BusRoute } from '@/types/transit';
 import { RouteTimeline } from './RouteTimeline';
-import { Button, IconButton } from './ui/Tap';
-import { C, M, R, S, STATUS, T, shadow } from '@/constants/design';
+import { BusPhoto } from './BusArt';
+import { Button, IconButton, Tap } from './ui/Tap';
+import { C, M, R, S, STATUS, T } from '@/constants/design';
 
 interface BusCardProps {
   route: BusRoute;
@@ -39,96 +40,111 @@ export const BusCard: React.FC<BusCardProps> = ({
 
   return (
     <Animated.View layout={LinearTransition.duration(M.short)} style={styles.card}>
-      <View style={styles.top}>
-        <View style={{ flex: 1, gap: 6 }}>
-          <View style={styles.tagRow}>
-            <View style={styles.busTag}>
-              <Text style={styles.busTagText}>{route.busNumber.replace('Bus #', 'Bus ')}</Text>
-            </View>
-            <Text style={[styles.status, { color: status.color }]}>{status.label}</Text>
-          </View>
-          <Text style={T.heading} numberOfLines={2}>
-            {route.routeName}
-          </Text>
-          <Text style={T.small}>Leaves {route.nextDepartureTime}</Text>
-        </View>
-
-        <View
-          style={styles.eta}
-          accessible
-          accessibilityLabel={`Arrives in ${etaMinutes} minutes${pickupName ? ` at ${pickupName}` : ''}`}
-        >
-          <Text style={[T.figure, styles.etaNum]}>{etaMinutes}</Text>
-          <Text style={styles.etaUnit}>min away</Text>
-        </View>
-      </View>
-
-      <Pressable
-        style={styles.toggle}
-        onPress={() => setExpanded((v) => !v)}
-        accessibilityRole="button"
-        accessibilityState={{ expanded }}
-        accessibilityLabel={expanded ? 'Hide stops and times' : 'Show stops and times'}
-      >
-        <Text style={styles.toggleText}>Stops and times</Text>
-        <Animated.View style={chevron}>
-          <Ionicons name="chevron-down" size={18} color={C.muted} />
-        </Animated.View>
-      </Pressable>
-
-      {expanded && (
-        <Animated.View entering={FadeIn.duration(M.short)} exiting={FadeOut.duration(M.micro)}>
-          <RouteTimeline timeline={route.timeline} selectedStopId={selectedPickupId} />
-        </Animated.View>
-      )}
-
-      <View style={styles.actions}>
-        <Button label="Track live" icon="navigate" onPress={() => onTrackPress(route)} style={{ flex: 1 }} />
+      <View style={styles.art}>
+        <BusPhoto width="100%" />
         {onNotifyToggle && (
           <IconButton
             icon={isNotificationEnabled ? 'notifications' : 'notifications-outline'}
             label={isNotificationEnabled ? 'Turn off arrival alert' : 'Alert me when this bus is near'}
             active={isNotificationEnabled}
             onPress={() => onNotifyToggle(route)}
+            style={styles.bell}
           />
         )}
+      </View>
+
+      <View style={styles.titleRow}>
+        <View style={{ flex: 1 }}>
+          <Text style={T.title} numberOfLines={1}>
+            {route.routeName}
+          </Text>
+          <Text style={styles.sub}>{route.busNumber.replace('Bus #', 'Bus ')}</Text>
+        </View>
+        <Text
+          style={styles.eta}
+          accessibilityLabel={`Arrives in ${etaMinutes} minutes${pickupName ? ` at ${pickupName}` : ''}`}
+        >
+          {etaMinutes}
+          <Text style={styles.etaUnit}> min</Text>
+        </Text>
+      </View>
+
+      <View style={styles.rule} />
+
+      <View style={styles.chips}>
+        <Chip icon="pulse" text={status.label} tone={status.color} />
+        <Chip icon="time-outline" text={route.nextDepartureTime} />
+        <Chip icon="people-outline" text={`${route.busDetails.capacity}`} />
+      </View>
+
+      {expanded && (
+        <Animated.View entering={FadeIn.duration(M.short)} exiting={FadeOut.duration(M.micro)} style={styles.timeline}>
+          <RouteTimeline timeline={route.timeline} selectedStopId={selectedPickupId} />
+        </Animated.View>
+      )}
+
+      <View style={styles.actions}>
+        <Button label="Track live" icon="navigate" onPress={() => onTrackPress(route)} style={{ flex: 1 }} />
+        <Tap
+          style={styles.stops}
+          onPress={() => setExpanded((v) => !v)}
+          accessibilityState={{ expanded }}
+          accessibilityLabel={expanded ? 'Hide stops and times' : 'Show stops and times'}
+        >
+          <Text style={styles.stopsText}>Stops</Text>
+          <Animated.View style={chevron}>
+            <Ionicons name="chevron-down" size={16} color={C.ink} />
+          </Animated.View>
+        </Tap>
       </View>
     </Animated.View>
   );
 };
 
+function Chip({ icon, text, tone = C.accent }: { icon: keyof typeof Ionicons.glyphMap; text: string; tone?: string }) {
+  return (
+    <View style={styles.chip}>
+      <Ionicons name={icon} size={16} color={tone} />
+      <Text style={styles.chipText}>{text}</Text>
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
   card: {
-    backgroundColor: C.surface,
+    backgroundColor: C.card,
     borderRadius: R.card,
     padding: S.lg,
-    marginBottom: S.md,
-    borderWidth: 1,
-    borderColor: C.rule,
-    ...shadow.card,
+    marginBottom: S.lg,
   },
-  top: { flexDirection: 'row', gap: S.md },
-  tagRow: { flexDirection: 'row', alignItems: 'center', gap: S.sm },
-  busTag: {
-    backgroundColor: C.ink,
-    borderRadius: 6,
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-  },
-  busTagText: { color: C.onInk, fontSize: 13, fontWeight: '600', fontVariant: ['tabular-nums'] },
-  status: { fontSize: 13, fontWeight: '600' },
-  eta: { alignItems: 'flex-end', justifyContent: 'flex-start', minWidth: 64 },
-  etaNum: { fontSize: 44, lineHeight: 46 },
-  etaUnit: { ...T.label, marginTop: -2 },
-  toggle: {
+  art: { alignItems: 'center', justifyContent: 'center', paddingTop: S.xxl, paddingBottom: S.sm },
+  bell: { position: 'absolute', top: 0, right: 0, width: 44, height: 44 },
+  titleRow: { flexDirection: 'row', alignItems: 'flex-end', gap: S.md, marginTop: S.sm },
+  sub: { fontSize: 15, color: C.muted, marginTop: 2, fontVariant: ['tabular-nums'] },
+  eta: { fontFamily: 'PlusJakartaSans_700Bold', fontSize: 26, color: C.ink, fontVariant: ['tabular-nums'] },
+  etaUnit: { fontFamily: 'PlusJakartaSans_600SemiBold', fontSize: 16, color: C.ink },
+  rule: { height: 1, backgroundColor: C.ruleStrong, marginVertical: S.md },
+  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: S.sm },
+  chip: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
-    minHeight: 44,
-    marginTop: S.md,
-    borderTopWidth: 1,
-    borderTopColor: C.rule,
+    gap: 6,
+    height: 36,
+    paddingHorizontal: 12,
+    borderRadius: R.pill,
+    backgroundColor: C.surface,
   },
-  toggleText: { fontSize: 15, fontWeight: '500', color: C.ink2 },
-  actions: { flexDirection: 'row', gap: S.sm, marginTop: S.sm },
+  chipText: { fontSize: 14, fontWeight: '500', color: C.ink, fontVariant: ['tabular-nums'] },
+  timeline: { backgroundColor: C.surface, borderRadius: 18, paddingHorizontal: S.md, marginTop: S.md },
+  actions: { flexDirection: 'row', gap: S.sm, marginTop: S.lg },
+  stops: {
+    height: 56,
+    paddingHorizontal: S.lg,
+    borderRadius: R.pill,
+    backgroundColor: C.surface,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  stopsText: { fontSize: 16, fontWeight: '600', color: C.ink },
 });

@@ -12,9 +12,9 @@ import { TrackerBottomSheet } from '@/components/TrackerBottomSheet';
 import { DriverDetailsModal } from '@/components/DriverDetailsModal';
 import { LivePulse } from '@/components/RouteTimeline';
 import { Tap } from '@/components/ui/Tap';
-import { C, R, S, shadow } from '@/constants/design';
+import { C, R, S, TAB_BAR_SPACE, shadow } from '@/constants/design';
 
-const SHEET_SPACE = 300; // room the floating panel covers, so the map fits the route above it
+const PANEL_HEIGHT = 260; // the floating bus card, so the map frames the route above it
 
 export default function TrackScreen() {
   const router = useRouter();
@@ -79,7 +79,8 @@ export default function TrackScreen() {
     currentStopIndex: 1,
   };
 
-  const headerSpace = insets.top + 120;
+  const headerSpace = insets.top + 110;
+  const panelBottom = insets.bottom + TAB_BAR_SPACE;
   const eta =
     currentLiveState.etaMinutesToPickup[currentPickupStop.id] ??
     currentLiveState.etaMinutesToPickup[selectedRoute.stops[1]?.id || ''] ??
@@ -95,7 +96,7 @@ export default function TrackScreen() {
         etaMinutes={eta}
         onSelectRoute={setSelectedRoute}
         insetTop={headerSpace}
-        insetBottom={SHEET_SPACE}
+        insetBottom={panelBottom + PANEL_HEIGHT}
       />
 
       {/* Floating header */}
@@ -127,16 +128,13 @@ export default function TrackScreen() {
                 <Text style={[styles.chipText, on && styles.chipTextOn]}>
                   {route.busNumber.replace('Bus #', 'Bus ')}
                 </Text>
-                <Text style={[styles.chipSub, on && styles.chipSubOn]} numberOfLines={1}>
-                  {route.routeName.split(' ')[0]}
-                </Text>
               </Tap>
             );
           })}
         </ScrollView>
       </View>
 
-      <View style={[styles.panel, { bottom: S.md }]}>
+      <View style={[styles.panel, { bottom: panelBottom }]}>
         <TrackerBottomSheet
           route={selectedRoute}
           liveState={currentLiveState}
@@ -159,7 +157,7 @@ export default function TrackScreen() {
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: C.mapGround },
+  screen: { flex: 1, backgroundColor: C.card },
   header: { position: 'absolute', left: 0, right: 0, top: 0, gap: S.md },
   headerRow: {
     flexDirection: 'row',
@@ -191,17 +189,15 @@ const styles = StyleSheet.create({
   liveText: { fontSize: 14, fontWeight: '600', color: C.ink },
   chips: { gap: S.sm, paddingHorizontal: S.gutter, paddingBottom: S.sm },
   chip: {
-    backgroundColor: C.surface,
-    borderRadius: R.control,
-    paddingHorizontal: 14,
-    paddingVertical: 8,
-    minWidth: 96,
+    height: 44,
+    justifyContent: 'center',
+    backgroundColor: 'rgba(255,255,255,0.92)',
+    borderRadius: R.pill,
+    paddingHorizontal: S.xl,
     ...shadow.card,
   },
   chipOn: { backgroundColor: C.ink },
-  chipText: { fontSize: 15, fontWeight: '600', color: C.ink, fontVariant: ['tabular-nums'] },
+  chipText: { fontSize: 15, fontWeight: '500', color: C.ink, fontVariant: ['tabular-nums'] },
   chipTextOn: { color: C.onInk },
-  chipSub: { fontSize: 13, color: C.muted },
-  chipSubOn: { color: C.inkMuted },
   panel: { position: 'absolute', left: S.md, right: S.md },
 });

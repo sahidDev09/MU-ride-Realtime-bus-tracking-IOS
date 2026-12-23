@@ -104,7 +104,7 @@ const styles = StyleSheet.create({
     borderColor: C.rule,
   },
   unit: { fontFamily: undefined, fontSize: 14, color: C.muted, letterSpacing: 0 },
-  facts: { backgroundColor: C.surface, borderRadius: R.card, borderWidth: 1, borderColor: C.rule, paddingHorizontal: S.lg },
+  facts: { backgroundColor: C.card, borderRadius: R.card, paddingHorizontal: S.lg },
   fact: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', minHeight: 48, gap: S.lg },
   factRule: { borderTopWidth: 1, borderTopColor: C.rule },
   factKey: { fontSize: 15, color: C.muted },

@@ -1,13 +1,8 @@
 import React, { useState, useEffect } from 'react';
-import { View, Text, StyleSheet, TextInput, Alert, Pressable, LayoutChangeEvent } from 'react-native';
+import { View, Text, StyleSheet, TextInput, Alert } from 'react-native';
+import { Image } from 'expo-image';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import Animated, {
-  FadeInDown,
-  LinearTransition,
-  useAnimatedStyle,
-  useSharedValue,
-  withSpring,
-} from 'react-native-reanimated';
+import Animated, { FadeInDown, LinearTransition } from 'react-native-reanimated';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { MOCK_BUS_ROUTES, UNIVERSITY_STOPS } from '@/constants/mockData';
@@ -17,14 +12,18 @@ import { busSimulationService } from '@/services/busSimulationService';
 import { BusCard } from '@/components/BusCard';
 import { PickupLocationModal } from '@/components/PickupLocationModal';
 import { Tap } from '@/components/ui/Tap';
-import { C, M, R, S, T } from '@/constants/design';
+import { C, M, R, S, T, TAB_BAR_SPACE } from '@/constants/design';
 
 const FILTERS = ['All', 'In Transit', 'On Time'] as const;
 const FILTER_LABEL: Record<(typeof FILTERS)[number], string> = {
   All: 'All buses',
-  'In Transit': 'In transit',
+  'In Transit': 'On the way',
   'On Time': 'On time',
 };
+const DIRECTIONS: { value: TransitDirection; label: string }[] = [
+  { value: 'To University', label: 'To campus' },
+  { value: 'Returning Home', label: 'Going home' },
+];
 
 function greeting() {
   const h = new Date().getHours();
@@ -98,56 +97,45 @@ export default function ScheduleScreen() {
 
   const firstName = profile?.fullName?.split(' ')[0];
 
+  const nextFilter = () =>
+    setSelectedFilter((f) => FILTERS[(FILTERS.indexOf(f) + 1) % FILTERS.length]);
+
   const header = (
     <View style={styles.header}>
       <View style={styles.headerTop}>
         <View style={{ flex: 1 }}>
-          <Text style={T.label}>Metropolitan University buses</Text>
-          <Text style={[T.hero, styles.greeting]} accessibilityRole="header">
-            {greeting()}
-            {firstName ? `, ${firstName}` : ''}
+          <Tap
+            style={styles.location}
+            onPress={() => setShowPickupModal(true)}
+            accessibilityLabel={`Pick-up stop: ${activePickupStop.name}. Change stop`}
+            depth={0.97}
+          >
+            <Ionicons name="location-outline" size={20} color={C.ink} />
+            <Text style={styles.locationText} numberOfLines={1}>
+              {activePickupStop.shortName}
+            </Text>
+            <Ionicons name="chevron-down" size={16} color={C.ink} />
+          </Tap>
+          <Text style={[T.hero, styles.greetGrey]} accessibilityRole="header">
+            {greeting()},
           </Text>
+          <Text style={T.hero}>{firstName || 'rider'}</Text>
         </View>
-        <Tap
-          style={styles.avatar}
-          onPress={() => router.push('/profile')}
-          accessibilityLabel="Open your transit pass"
-        >
-          <Text style={styles.avatarText}>{(firstName ?? 'M').charAt(0)}</Text>
+        <Tap style={styles.avatar} onPress={() => router.push('/profile')} accessibilityLabel="Open your transit pass">
+          {profile?.idCardImage ? (
+            <Image source={{ uri: profile.idCardImage }} style={styles.avatarImg} contentFit="cover" />
+          ) : (
+            <Text style={styles.avatarText}>{(firstName ?? 'M').charAt(0)}</Text>
+          )}
         </Tap>
       </View>
 
-      <Tap
-        style={styles.stopRow}
-        onPress={() => setShowPickupModal(true)}
-        accessibilityLabel={`Pick-up stop: ${activePickupStop.name}. Change stop`}
-        depth={0.985}
-      >
-        <Ionicons name="location" size={20} color={C.accent} />
-        <View style={{ flex: 1 }}>
-          <Text style={T.label}>Your pick-up stop</Text>
-          <Text style={T.heading} numberOfLines={1}>
-            {activePickupStop.name}
-          </Text>
-        </View>
-        <Text style={styles.change}>Change</Text>
-      </Tap>
-
-      <Segmented
-        value={directionMode}
-        onChange={setDirectionMode}
-        options={[
-          { value: 'To University', label: 'To campus', icon: 'school-outline' },
-          { value: 'Returning Home', label: 'Going home', icon: 'home-outline' },
-        ]}
-      />
-
       <View style={styles.search}>
-        <Ionicons name="search" size={18} color={C.muted} />
+        <Ionicons name="search-outline" size={20} color={C.ink} />
         <TextInput
           style={styles.searchInput}
           placeholder="Search bus, route or stop"
-          placeholderTextColor={C.faint}
+          placeholderTextColor={C.muted}
           value={searchQuery}
           onChangeText={setSearchQuery}
           returnKeyType="search"
@@ -156,20 +144,34 @@ export default function ScheduleScreen() {
         />
       </View>
 
-      <View style={styles.filterRow}>
-        {FILTERS.map((filter) => {
-          const on = selectedFilter === filter;
+      <View style={styles.chipRow}>
+        {DIRECTIONS.map((d) => {
+          const on = directionMode === d.value;
           return (
             <Tap
-              key={filter}
+              key={d.value}
+              haptic
               style={[styles.chip, on && styles.chipOn]}
-              onPress={() => setSelectedFilter(filter)}
+              onPress={() => setDirectionMode(d.value)}
+              accessibilityRole="tab"
               accessibilityState={{ selected: on }}
             >
-              <Text style={[styles.chipText, on && styles.chipTextOn]}>{FILTER_LABEL[filter]}</Text>
+              <Text style={[styles.chipText, on && styles.chipTextOn]}>{d.label}</Text>
             </Tap>
           );
         })}
+      </View>
+
+      <View style={styles.sectionRow}>
+        <Text style={T.title}>Next buses</Text>
+        <Tap
+          style={styles.filter}
+          onPress={nextFilter}
+          accessibilityLabel={`Showing ${FILTER_LABEL[selectedFilter]}. Tap to change`}
+        >
+          <Text style={styles.filterText}>{FILTER_LABEL[selectedFilter]}</Text>
+          <Ionicons name="swap-vertical" size={14} color={C.ink} />
+        </Tap>
       </View>
     </View>
   );
@@ -229,130 +231,57 @@ export default function ScheduleScreen() {
   );
 }
 
-type SegOption<V> = { value: V; label: string; icon: keyof typeof Ionicons.glyphMap };
-
-/** Two-way switch whose thumb slides to the chosen side. */
-function Segmented<V extends string>({
-  value,
-  onChange,
-  options,
-}: {
-  value: V;
-  onChange: (v: V) => void;
-  options: [SegOption<V>, SegOption<V>];
-}) {
-  const [half, setHalf] = useState(0);
-  const x = useSharedValue(0);
-  const idx = options.findIndex((o) => o.value === value);
-
-  useEffect(() => {
-    x.set(withSpring(idx * half, M.spring));
-  }, [idx, half, x]);
-
-  const thumb = useAnimatedStyle(() => ({ transform: [{ translateX: x.value }] }));
-
-  return (
-    <View
-      style={styles.seg}
-      accessibilityRole="tablist"
-      onLayout={(e: LayoutChangeEvent) => setHalf((e.nativeEvent.layout.width - 8) / 2)}
-    >
-      {half > 0 && <Animated.View style={[styles.segThumb, { width: half }, thumb]} />}
-      {options.map((o) => {
-        const on = o.value === value;
-        return (
-          <Pressable
-            key={o.value}
-            style={styles.segItem}
-            onPress={() => onChange(o.value)}
-            accessibilityRole="tab"
-            accessibilityState={{ selected: on }}
-          >
-            <Ionicons name={o.icon} size={17} color={on ? C.ink : C.muted} />
-            <Text style={[styles.segText, on && { color: C.ink }]}>{o.label}</Text>
-          </Pressable>
-        );
-      })}
-    </View>
-  );
-}
-
 const styles = StyleSheet.create({
   safeArea: { flex: 1, backgroundColor: C.paper },
-  list: { paddingHorizontal: S.gutter, paddingBottom: 40 },
-  header: { paddingTop: S.md, paddingBottom: S.lg, gap: S.lg },
+  list: { paddingHorizontal: S.gutter, paddingBottom: TAB_BAR_SPACE + 48 },
+  header: { paddingTop: S.md, paddingBottom: S.lg, gap: S.xl },
   headerTop: { flexDirection: 'row', alignItems: 'flex-start', gap: S.md },
-  greeting: { marginTop: S.xs },
+  location: { flexDirection: 'row', alignItems: 'center', gap: 6, alignSelf: 'flex-start', minHeight: 36, marginBottom: S.md },
+  locationText: { fontSize: 16, color: C.ink, fontWeight: '500', maxWidth: 200 },
+  greetGrey: { color: C.faint },
   avatar: {
-    width: 44,
-    height: 44,
+    width: 56,
+    height: 56,
     borderRadius: R.pill,
-    backgroundColor: C.ink,
+    backgroundColor: C.card,
     alignItems: 'center',
     justifyContent: 'center',
+    overflow: 'hidden',
   },
-  avatarText: { color: C.onInk, fontSize: 18, fontWeight: '600' },
-  stopRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: S.md,
-    paddingVertical: S.md,
-    borderTopWidth: 1,
-    borderBottomWidth: 1,
-    borderColor: C.rule,
-  },
-  change: { fontSize: 15, fontWeight: '600', color: C.accent },
-  seg: {
-    flexDirection: 'row',
-    backgroundColor: C.sunken,
-    borderRadius: R.control + 2,
-    padding: 4,
-  },
-  segThumb: {
-    position: 'absolute',
-    top: 4,
-    bottom: 4,
-    left: 4,
-    borderRadius: R.control,
-    backgroundColor: C.surface,
-    shadowColor: '#0C2A1E',
-    shadowOpacity: 0.1,
-    shadowRadius: 6,
-    shadowOffset: { width: 0, height: 2 },
-    elevation: 2,
-  },
-  segItem: {
-    flex: 1,
-    height: 40,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 6,
-  },
-  segText: { fontSize: 15, fontWeight: '600', color: C.muted },
+  avatarImg: { width: 56, height: 56 },
+  avatarText: { color: C.ink, fontSize: 20, fontWeight: '600' },
   search: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: S.sm,
-    height: 48,
-    paddingHorizontal: S.md,
-    backgroundColor: C.surface,
-    borderRadius: R.control,
-    borderWidth: 1,
-    borderColor: C.rule,
+    height: 56,
+    paddingHorizontal: S.lg,
+    backgroundColor: C.card,
+    borderRadius: R.pill,
   },
   searchInput: { flex: 1, fontSize: 16, color: C.ink, height: '100%' },
-  filterRow: { flexDirection: 'row', gap: S.sm },
+  chipRow: { flexDirection: 'row', gap: S.sm },
   chip: {
-    height: 36,
-    paddingHorizontal: 14,
+    height: 44,
+    paddingHorizontal: S.xl,
     borderRadius: R.pill,
     borderWidth: 1,
     borderColor: C.ruleStrong,
     justifyContent: 'center',
   },
   chipOn: { backgroundColor: C.ink, borderColor: C.ink },
-  chipText: { fontSize: 14, fontWeight: '500', color: C.ink2 },
+  chipText: { fontSize: 16, fontWeight: '500', color: C.ink },
   chipTextOn: { color: C.onInk },
+  sectionRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: S.sm },
+  filter: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    height: 36,
+    paddingHorizontal: 14,
+    borderRadius: R.pill,
+    backgroundColor: C.card,
+  },
+  filterText: { fontSize: 14, fontWeight: '500', color: C.ink },
   empty: { alignItems: 'center', paddingVertical: 48, gap: S.xs },
 });

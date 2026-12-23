@@ -185,7 +185,7 @@ export default function OnboardingScreen() {
                   <View style={styles.preview}>
                     <Image source={{ uri: idCardImage }} style={styles.previewImg} contentFit="cover" transition={200} accessibilityLabel="Your ID photo" />
                     <Animated.View key={idCardImage} entering={ZoomIn.springify().damping(14)} style={styles.stamp}>
-                      <Ionicons name="checkmark-circle" size={16} color={C.accentDeep} />
+                      <Ionicons name="checkmark-circle" size={16} color={C.ink} />
                       <Text style={styles.stampText}>Checked in test mode</Text>
                     </Animated.View>
                   </View>
@@ -248,7 +248,7 @@ function Field({
     <View>
       <Text style={styles.fieldLabel}>{label}</Text>
       <View style={[styles.input, focused && styles.inputFocus, !!error && styles.inputError]}>
-        <Ionicons name={icon} size={18} color={focused ? C.accent : C.muted} />
+        <Ionicons name={icon} size={18} color={focused ? C.ink : C.muted} />
         <TextInput
           style={styles.inputText}
           placeholderTextColor={C.faint}
@@ -270,7 +270,9 @@ function Field({
 function Point({ icon, text }: { icon: keyof typeof Ionicons.glyphMap; text: string }) {
   return (
     <View style={styles.point}>
-      <Ionicons name={icon} size={20} color={C.accent} />
+      <View style={styles.pointIcon}>
+        <Ionicons name={icon} size={18} color={C.accent} />
+      </View>
       <Text style={[T.body, { flex: 1 }]}>{text}</Text>
     </View>
   );
@@ -288,8 +290,8 @@ const styles = StyleSheet.create({
   back: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
   skip: { height: 44, paddingHorizontal: S.sm, justifyContent: 'center' },
   skipText: { fontSize: 16, fontWeight: '500', color: C.muted },
-  track: { height: 3, marginHorizontal: S.gutter, backgroundColor: C.rule, borderRadius: 2, overflow: 'hidden' },
-  fill: { flex: 1, backgroundColor: C.accent, transformOrigin: 'left' },
+  track: { height: 4, marginHorizontal: S.gutter, backgroundColor: C.card, borderRadius: 2, overflow: 'hidden' },
+  fill: { flex: 1, backgroundColor: C.ink, transformOrigin: 'left' },
   scroll: { paddingHorizontal: S.gutter, paddingTop: S.xxl, paddingBottom: 40 },
   step: {},
   lede: { ...T.body, color: C.muted, marginTop: S.sm, marginBottom: S.xxl },
@@ -299,14 +301,14 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: S.sm,
-    height: 52,
-    paddingHorizontal: S.md,
-    backgroundColor: C.surface,
-    borderRadius: R.control,
-    borderWidth: 1,
-    borderColor: C.ruleStrong,
+    height: 56,
+    paddingHorizontal: S.lg,
+    backgroundColor: C.card,
+    borderRadius: R.pill,
+    borderWidth: 2,
+    borderColor: C.card,
   },
-  inputFocus: { borderColor: C.accent, borderWidth: 2, paddingHorizontal: S.md - 1 },
+  inputFocus: { borderColor: C.ink, backgroundColor: C.surface },
   inputError: { borderColor: C.ink },
   inputText: { flex: 1, height: '100%', fontSize: 16, color: C.ink },
   error: { fontSize: 14, color: C.ink, fontWeight: '500', marginTop: 6 },
@@ -320,11 +322,11 @@ const styles = StyleSheet.create({
     backgroundColor: C.surface,
     justifyContent: 'center',
   },
-  chipOn: { backgroundColor: C.mint, borderColor: C.accent },
+  chipOn: { backgroundColor: C.ink, borderColor: C.ink },
   chipText: { fontSize: 15, color: C.ink2 },
-  chipTextOn: { color: C.accentDeep, fontWeight: '600' },
+  chipTextOn: { color: C.onInk, fontWeight: '600' },
   cta: { marginTop: S.xxl },
-  preview: { borderRadius: R.card, overflow: 'hidden', backgroundColor: C.sunken },
+  preview: { borderRadius: R.card, overflow: 'hidden', backgroundColor: C.card },
   previewImg: { width: '100%', aspectRatio: 4 / 3 },
   stamp: {
     position: 'absolute',
@@ -333,21 +335,19 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    backgroundColor: C.mint,
-    paddingHorizontal: 10,
-    paddingVertical: 6,
+    backgroundColor: C.lime,
+    paddingHorizontal: 12,
+    paddingVertical: 7,
     borderRadius: R.pill,
-    borderWidth: 1,
-    borderColor: C.mintStrong,
   },
-  stampText: { fontSize: 14, fontWeight: '600', color: C.accentDeep },
+  stampText: { fontSize: 14, fontWeight: '600', color: C.ink },
   drop: {
     aspectRatio: 4 / 3,
     borderRadius: R.card,
     borderWidth: 1.5,
     borderStyle: 'dashed',
     borderColor: C.ruleStrong,
-    backgroundColor: C.surface,
+    backgroundColor: C.card,
     alignItems: 'center',
     justifyContent: 'center',
     gap: S.xs,
@@ -355,4 +355,5 @@ const styles = StyleSheet.create({
   demo: { marginBottom: S.lg },
   points: { gap: S.md },
   point: { flexDirection: 'row', alignItems: 'center', gap: S.md },
+  pointIcon: { width: 40, height: 40, borderRadius: 20, backgroundColor: C.card, alignItems: 'center', justifyContent: 'center' },
 });

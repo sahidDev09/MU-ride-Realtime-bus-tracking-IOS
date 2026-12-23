@@ -96,5 +96,5 @@ const styles = StyleSheet.create({
     marginBottom: S.md,
   },
   head: { flexDirection: 'row', alignItems: 'flex-start', gap: S.md, marginBottom: S.lg },
-  close: { width: 40, height: 40, borderBottomWidth: 1 },
+  close: { width: 44, height: 44, backgroundColor: C.card },
 });
